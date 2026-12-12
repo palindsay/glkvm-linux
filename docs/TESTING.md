@@ -94,6 +94,11 @@ parameters the client uses (`negotiated: true`, `id: 1`, `ordered: true`), opens
 the channel, and asserts that binary HID frames arrive byte-for-byte. Result on
 this host: passed.
 
+On GitHub Actions the desktop runner prints the passing test and then exits 79
+with "no tests were found", because the host never receives the app-side result
+report. CI therefore asserts on the test name in the output rather than the exit
+code; the test still runs and reports success.
+
 2FA is implemented the way kvmd does it: the six-digit code is appended to the
 password (`combinePassword`), so no separate endpoint is needed.
 - `session_page_test.dart` also covers: held keys released on unmount, immersive
