@@ -1,0 +1,152 @@
+import 'package:kvm_core/kvm_core.dart';
+import 'package:test/test.dart';
+
+import 'fake_kvmd_server.dart';
+
+void main() {
+  late FakeKvmdServer server;
+  late KvmdClient client;
+
+  setUp(() async {
+    server = await FakeKvmdServer.start();
+    client = KvmdClient(server.baseUri, allowSelfSigned: true);
+  });
+
+  tearDown(() async {
+    client.close();
+    await server.close();
+  });
+
+  test('login sends a form body and stores the token', () async {
+    final auth = await client.login('admin', 'secret');
+    expect(auth.token, 'tok123');
+    final request = server.requests.single;
+    expect(request.method, 'POST');
+    expect(request.path, '/api/auth/login');
+    expect(request.body, contains('user=admin'));
+    expect(request.body, contains('passwd=secret'));
+    expect(request.body, contains('expire=0'));
+  });
+
+  test('login failure surfaces the device error', () async {
+    await expectLater(
+      client.login('admin', 'wrong'),
+      throwsA(
+        isA<KvmdException>().having(
+          (e) => e.message,
+          'message',
+          contains('Invalid credentials'),
+        ),
+      ),
+    );
+    expect(client.token, isNull);
+  });
+
+  test('authenticated calls carry cookie, header and query token', () async {
+    await client.login('admin', 'secret');
+    expect(await client.isAuthenticated(), isTrue);
+    final check = server.requests.last;
+    expect(check.query['auth_token'], 'tok123');
+    expect(check.headers.value('cookie'), 'auth_token=tok123');
+    expect(check.headers.value('token'), 'tok123');
+  });
+
+  test('parses device info', () async {
+    await client.login('admin', 'secret');
+    final info = await client.getInfo();
+    expect(info.model, 'RM1');
+    expect(info.serverVersion, '1.10.3');
+    expect(info.resolution, '1920x1080');
+    expect(info.sourceOnline, isTrue);
+    expect(info.hasAbsoluteMouse, isTrue);
+  });
+
+  test('ATX click and power use query parameters', () async {
+    await client.login('admin', 'secret');
+    await client.atxClick('power_long');
+    expect(server.requests.last.query['button'], 'power_long');
+    await client.atxPower('off_hard');
+    expect(server.requests.last.query['action'], 'off_hard');
+    expect(server.requests.last.path, '/api/atx/power');
+  });
+
+  test('streamer and HID params are stringified into the query', () async {
+    await client.login('admin', 'secret');
+    await client.setStreamerParams({'video_format': 1});
+    expect(server.requests.last.query['video_format'], '1');
+    await client.setHidParams({'keymap': 'en-us', 'mouse_output': 'absolute'});
+    expect(server.requests.last.query['keymap'], 'en-us');
+    expect(server.requests.last.query['mouse_output'], 'absolute');
+  });
+
+  test('MSD helpers build the documented queries', () async {
+    await client.login('admin', 'secret');
+    await client.setMsdConnected(true);
+    expect(server.requests.last.query['connected'], '1');
+    await client.msdWriteRemote('https://example.com/x.iso');
+    expect(server.requests.last.query['url'], 'https://example.com/x.iso');
+  });
+
+  test('snapshot returns raw JPEG bytes', () async {
+    await client.login('admin', 'secret');
+    final bytes = await client.snapshot();
+    expect(bytes, [0xff, 0xd8, 0xff, 0xe0]);
+  });
+
+  test('malformed JSON is reported as a KvmdException', () async {
+    server.breakInfo = true;
+    await expectLater(client.getInfo(), throwsA(isA<KvmdException>()));
+  });
+
+  test('ws URIs derive from the base URI and carry the token', () async {
+    await client.login('admin', 'secret');
+    expect(client.wsUri.path, '/api/ws');
+    expect(client.wsUri.scheme, 'ws');
+    expect(client.wsUri.queryParameters['auth_token'], 'tok123');
+    expect(client.janusWsUri.path, '/janus/ws');
+    expect(client.janusWsUri.queryParameters['auth_token'], 'tok123');
+  });
+
+  test('https base maps to wss URIs', () {
+    final secure = KvmdClient(Uri.parse('https://192.168.1.50'));
+    expect(secure.wsUri.scheme, 'wss');
+    expect(secure.janusWsUri.scheme, 'wss');
+    expect(secure.wsUri.host, '192.168.1.50');
+    secure.close();
+  });
+
+  test('info tolerates missing sections', () {
+    final info = KvmdInfo.fromJson({'meta': null});
+    expect(info.model, isNull);
+    expect(info.resolution, isNull);
+    expect(info.sourceOnline, isFalse);
+    expect(info.hasAbsoluteMouse, isFalse);
+  });
+
+  test('model parsing for state payloads', () {
+    final atx = AtxState.fromJson({
+      'enabled': true,
+      'busy': false,
+      'leds': {'power': true},
+    });
+    expect(atx.isOn, isTrue);
+    final hid = HidState.fromJson({
+      'online': true,
+      'busy': false,
+      'keyboard': {'online': true, 'connected': true},
+      'mouse': {'online': true, 'absolute': true},
+    });
+    expect(hid.usable, isTrue);
+    expect(hid.absoluteMouse, isTrue);
+    final streamer = StreamerState.fromJson({
+      'source': {
+        'online': true,
+        'resolution': {'width': 1280, 'height': 720},
+      },
+      'streamer': {'fps': 30.0},
+    });
+    expect(streamer.width, 1280);
+    expect(streamer.fps, 30.0);
+    expect(const HidState(online: true, busy: true).usable, isFalse);
+  });
+}

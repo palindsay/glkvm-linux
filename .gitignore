@@ -1,0 +1,19 @@
+# Flutter/Dart
+.dart_tool/
+.packages
+build/
+coverage/
+*.iml
+.pub-cache/
+.pub/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Linux build outputs
+apps/glkvm/build/
+apps/glkvm/linux/flutter/ephemeral/
+
+# Editor
+.idea/
+.vscode/
+*.swp

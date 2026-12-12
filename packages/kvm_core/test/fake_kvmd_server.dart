@@ -1,0 +1,116 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// Minimal stand-in for the device's kvmd HTTP API, used by the client tests.
+class FakeKvmdServer {
+  FakeKvmdServer._(this._server, this.baseUri);
+
+  final HttpServer _server;
+  final Uri baseUri;
+
+  final List<RecordedRequest> requests = [];
+
+  /// When true, `/api/info` answers with a non-JSON body.
+  bool breakInfo = false;
+  final Map<String, dynamic> info = {
+    'ok': true,
+    'result': {
+      'meta': {
+        'server': {'version': '1.10.3'},
+      },
+      'hw': {'model': 'RM1'},
+      'streamer': {
+        'source': {
+          'online': true,
+          'resolution': {'width': 1920, 'height': 1080},
+        },
+      },
+      'hid': {
+        'mouse': {'absolute': true},
+      },
+    },
+  };
+
+  static Future<FakeKvmdServer> start() async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final fake = FakeKvmdServer._(
+      server,
+      Uri.parse('http://127.0.0.1:${server.port}'),
+    );
+    fake._listen();
+    return fake;
+  }
+
+  Future<void> close() => _server.close(force: true);
+
+  void _listen() {
+    _server.listen((request) async {
+      final body = await utf8.decoder.bind(request).join();
+      requests.add(
+        RecordedRequest(
+          method: request.method,
+          path: request.uri.path,
+          query: request.uri.queryParameters,
+          headers: request.headers,
+          body: body,
+        ),
+      );
+      final path = request.uri.path;
+      request.response.headers.contentType = ContentType.json;
+      if (path == '/api/auth/login') {
+        final form = Uri.splitQueryString(body);
+        if (form['user'] == 'admin' && form['passwd'] == 'secret') {
+          request.response.write(
+            jsonEncode({
+              'ok': true,
+              'result': {'token': 'tok123', 'expire': 0},
+            }),
+          );
+        } else {
+          request.response.statusCode = 403;
+          request.response.write(
+            jsonEncode({'ok': false, 'error': 'Invalid credentials'}),
+          );
+        }
+      } else if (path == '/api/auth/check') {
+        request.response.write(
+          jsonEncode({
+            'ok': true,
+            'result': {'authenticated': true, 'user': 'admin'},
+          }),
+        );
+      } else if (path == '/api/info') {
+        if (breakInfo) {
+          request.response.write('not json');
+        } else {
+          request.response.write(jsonEncode(info));
+        }
+      } else if (path == '/api/streamer/snapshot') {
+        request.response.headers.contentType = ContentType('image', 'jpeg');
+        request.response.add([0xff, 0xd8, 0xff, 0xe0]);
+      } else if (path == '/api/broken') {
+        request.response.write('not json');
+      } else {
+        request.response.write(jsonEncode({'ok': true, 'result': {}}));
+      }
+      await request.response.close();
+    });
+  }
+}
+
+class RecordedRequest {
+  RecordedRequest({
+    required this.method,
+    required this.path,
+    required this.query,
+    required this.headers,
+    required this.body,
+  });
+
+  final String method;
+  final String path;
+  final Map<String, String> query;
+  final HttpHeaders headers;
+  final String body;
+}

@@ -1,0 +1,295 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import 'connect_page.dart';
+import 'input_surface.dart';
+import 'session/session_controller.dart';
+
+/// Live session screen: stream, input capture, power controls and diagnostics.
+class SessionPage extends StatefulWidget {
+  const SessionPage({
+    super.key,
+    required this.baseUri,
+    required this.user,
+    required this.password,
+    this.controller,
+  });
+
+  final Uri baseUri;
+  final String user;
+  final String password;
+
+  /// Optional pre-built controller, used by tests.
+  final SessionController? controller;
+
+  @override
+  State<SessionPage> createState() => _SessionPageState();
+}
+
+class _SessionPageState extends State<SessionPage> {
+  late final SessionController _controller;
+  final List<String> _log = [];
+  bool _immersive = false;
+  bool _showLog = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller =
+        widget.controller ??
+        buildSessionController(
+          baseUri: widget.baseUri,
+          user: widget.user,
+          password: widget.password,
+          onLog: (message) {
+            if (!mounted) return;
+            setState(() {
+              _log.add(message);
+              if (_log.length > 200) _log.removeAt(0);
+            });
+          },
+        );
+    _controller.addListener(_onControllerChanged);
+    if (widget.controller == null) {
+      _controller.connect(widget.user, widget.password);
+    }
+  }
+
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _videoArea() {
+    final renderer = _controller.peer.videoRenderer;
+    final Widget content = renderer is RTCVideoRenderer
+        ? RTCVideoView(
+            renderer,
+            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+            mirror: false,
+          )
+        : const Center(child: CircularProgressIndicator());
+    return RemoteInputSurface(
+      controller: _controller,
+      interactive: _controller.isStreaming,
+      child: ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: AspectRatio(aspectRatio: 16 / 9, child: content),
+        ),
+      ),
+    );
+  }
+
+  Widget _statusChip(String label, IconData icon, {bool good = true}) {
+    final color = good ? Colors.greenAccent : Colors.orangeAccent;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 12, color: color)),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbar() {
+    final info = _controller.info;
+    return Container(
+      height: 48,
+      color: const Color(0xFF1B1D21),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Disconnect',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              info?.model == null
+                  ? widget.baseUri.host
+                  : '${info!.model} · ${widget.baseUri.host}',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const Spacer(),
+          _toolbarButton(
+            'Power on',
+            Icons.power_settings_new,
+            () => _controller.atxPower('on'),
+          ),
+          _toolbarButton(
+            'Power off',
+            Icons.power_off,
+            () => _controller.atxPower('off'),
+          ),
+          _toolbarButton(
+            'Reset',
+            Icons.restart_alt,
+            () => _controller.atxClick('reset'),
+          ),
+          const SizedBox(width: 8),
+          DropdownButton<int>(
+            value: _controller.videoFormat,
+            underline: const SizedBox.shrink(),
+            items: const [
+              DropdownMenuItem(value: 0, child: Text('H.264')),
+              DropdownMenuItem(value: 1, child: Text('H.265')),
+            ],
+            onChanged: (value) {
+              if (value != null) _controller.setVideoFormat(value);
+            },
+          ),
+          _toolbarButton(
+            'Refresh keyframe',
+            Icons.refresh,
+            () => _controller.requestKeyframe(),
+          ),
+          _toolbarButton(
+            _immersive ? 'Exit immersive' : 'Immersive',
+            _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
+            () => setState(() => _immersive = !_immersive),
+          ),
+          _toolbarButton(
+            'Logs',
+            Icons.terminal,
+            () => setState(() => _showLog = !_showLog),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbarButton(String tooltip, IconData icon, VoidCallback onTap) {
+    return IconButton(
+      tooltip: tooltip,
+      icon: Icon(icon, size: 20),
+      onPressed: onTap,
+    );
+  }
+
+  Widget _statusBar() {
+    final streamer = _controller.streamerState;
+    final resolution = streamer?.width != null && streamer?.height != null
+        ? '${streamer!.width}x${streamer.height}'
+        : (_controller.info?.resolution ?? 'no signal');
+    return Container(
+      height: 28,
+      color: const Color(0xFF15171A),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          _statusChip(
+            _controller.phase.name,
+            Icons.link,
+            good: _controller.isStreaming,
+          ),
+          _statusChip(
+            _controller.hidOverDataChannel ? 'HID: datachannel' : 'HID: ws',
+            Icons.keyboard,
+            good: _controller.hidState?.usable ?? false,
+          ),
+          _statusChip(
+            resolution,
+            Icons.monitor,
+            good: resolution != 'no signal',
+          ),
+          if (streamer?.fps != null)
+            _statusChip('${streamer!.fps} fps', Icons.speed),
+          const Spacer(),
+          if (_controller.errorMessage != null)
+            Flexible(
+              child: Text(
+                _controller.errorMessage!,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: Colors.redAccent),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _logPanel() {
+    return Container(
+      height: 160,
+      color: const Color(0xFF101215),
+      padding: const EdgeInsets.all(8),
+      child: ListView.builder(
+        itemCount: _log.length,
+        itemBuilder: (context, index) => Text(
+          _log[index],
+          style: const TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 11,
+            color: Colors.white70,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = _controller.phase == SessionPhase.error;
+    return Scaffold(
+      backgroundColor: const Color(0xFF101215),
+      body: Column(
+        children: [
+          if (!_immersive) _toolbar(),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(child: _videoArea()),
+                if (failed)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Colors.black54,
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.error_outline,
+                              size: 42,
+                              color: Colors.redAccent,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              _controller.errorMessage ?? 'Connection failed',
+                              style: const TextStyle(color: Colors.white),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: () => Navigator.of(context).maybePop(),
+                              child: const Text('Back'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (_showLog) _logPanel(),
+          if (!_immersive) _statusBar(),
+        ],
+      ),
+    );
+  }
+}

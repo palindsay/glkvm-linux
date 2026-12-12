@@ -1,0 +1,23 @@
+name: glkvm
+description: Native Linux KVM client for GL.iNet GLKVM devices (GL-RM1 Comet family).
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_webrtc: ^1.7.0
+  kvm_core:
+    path: ../../packages/kvm_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
