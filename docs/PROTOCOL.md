@@ -5,8 +5,8 @@ Sources are named for each claim so a reader can re-check it.
 
 ## What was reverse engineered, and why that target
 
-GL.iNet ships GLKVM as Windows, macOS, Android and iOS apps. The desktop
-builds are Electron shells:
+GL.iNet ships GLKVM as Windows, macOS, Android and iOS apps. The two desktop
+builds (the ones analysed here) are Electron shells:
 
 | Artifact | Format | Contents |
 |---|---|---|

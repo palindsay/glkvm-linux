@@ -10,8 +10,7 @@ vendor apps and firmware. No browser, no Electron, no bundled web client.
 ## Why a native client
 
 GL.iNet ships GLKVM for Windows and macOS as Electron shells that load the
-device's web client in an iframe, and for Android/iOS as wrappers around the same
-web UI. There is no Linux build. The protocol work lives on the device anyway
+device's web client in an iframe, and for Android/iOS as mobile builds that were not analysed here. There is no Linux build. The protocol work lives on the device anyway
 (`kvmd` + Janus `janus.plugin.ustreamer`), so a native client can talk to it
 directly: one process, no Chromium, no 300 MB of runtime, and full control over
 input handling and video decoding.
