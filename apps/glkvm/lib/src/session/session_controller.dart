@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:kvm_core/kvm_core.dart';
 
+import 'stream_metrics.dart';
 import 'video_peer.dart';
 
 /// Connection phases surfaced to the UI.
@@ -48,7 +49,38 @@ class SessionController extends ChangeNotifier {
   bool _disposed = false;
   int _lastKeyFrameAt = 0;
 
+  /// Live stream health, refreshed once per second while streaming.
+  StreamMetrics? metrics;
+  final _metricsTracker = StreamMetricsTracker();
+  Timer? _metricsTimer;
+
+  /// Poll interval for [metrics]; tests call [pollMetrics] directly instead of
+  /// waiting on the timer.
+  Duration metricsInterval = const Duration(seconds: 1);
+
   bool get isStreaming => phase == SessionPhase.streaming;
+
+  /// Pulls `getStats()` from the peer and refreshes [metrics]. Safe to call at
+  /// any time; a peer that is not connected returns null and nothing changes.
+  Future<StreamMetrics?> pollMetrics() async {
+    if (_disposed) return null;
+    try {
+      final reports = await peer.stats();
+      final next = _metricsTracker.update(reports, DateTime.now());
+      if (next == null) return null;
+      metrics = next;
+      notifyListeners();
+      return next;
+    } catch (error) {
+      onLog('Metrics poll failed: $error');
+      return null;
+    }
+  }
+
+  void _startMetricsPolling() {
+    _metricsTimer?.cancel();
+    _metricsTimer = Timer.periodic(metricsInterval, (_) => pollMetrics());
+  }
 
   /// Logs in, loads device info, opens the state channel and negotiates media.
   Future<void> connect(String user, String password) async {
@@ -85,10 +117,11 @@ class SessionController extends ChangeNotifier {
       janus.sendWatch(
         videoFormat: videoFormat,
         orientation: orientation,
-        audio: false,
+        audio: true,
       );
       onLog('Watching stream (format ${videoFormat == 1 ? 'H.265' : 'H.264'})');
       _setPhase(SessionPhase.streaming);
+      _startMetricsPolling();
     } catch (error) {
       _fail('$error');
     }
@@ -247,6 +280,8 @@ class SessionController extends ChangeNotifier {
   Future<void> disconnect() async {
     if (_disposed) return;
     _disposed = true;
+    _metricsTimer?.cancel();
+    _metricsTimer = null;
     _setPhase(SessionPhase.closed);
     await _janusSub?.cancel();
     await _eventSub?.cancel();

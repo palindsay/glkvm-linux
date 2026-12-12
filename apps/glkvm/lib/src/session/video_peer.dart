@@ -32,6 +32,10 @@ abstract class VideoPeer {
   /// Sends a binary HID frame over the data channel.
   void sendHid(Uint8List frame);
 
+  /// Raw `getStats()` reports as plain maps (`{id, type, values}`), used for
+  /// live stream metrics.
+  Future<List<Map<String, dynamic>>> stats();
+
   /// The renderer object consumed by `RTCVideoView`.
   Object? get videoRenderer;
 

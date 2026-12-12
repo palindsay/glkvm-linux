@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pointer_coalescer.dart';
 import 'session/session_controller.dart';
 import 'video_rect.dart';
 
@@ -22,6 +23,7 @@ class RemoteInputSurface extends StatefulWidget {
     required this.child,
     this.interactive = true,
     this.contentAspect = 16 / 9,
+    this.moveInterval = const Duration(milliseconds: 8),
   });
 
   final SessionController controller;
@@ -32,6 +34,10 @@ class RemoteInputSurface extends StatefulWidget {
   /// letterbox bars from pointer mapping.
   final double contentAspect;
 
+  /// Minimum spacing between absolute-pointer updates. 8 ms is 125 Hz, above
+  /// the rate a device can use and well below one frame of input lag.
+  final Duration moveInterval;
+
   @override
   State<RemoteInputSurface> createState() => _RemoteInputSurfaceState();
 }
@@ -40,6 +46,10 @@ class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
   final _focus = FocusNode(debugLabel: 'remote-input');
   final _pressed = <String>{};
   Size _size = Size.zero;
+  late final PointerCoalescer _coalescer = PointerCoalescer(
+    send: widget.controller.sendPointer,
+    interval: widget.moveInterval,
+  );
 
   @override
   void initState() {
@@ -51,6 +61,7 @@ class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
   void dispose() {
     _focus.removeListener(_onFocusChanged);
     _releaseAll();
+    _coalescer.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -88,8 +99,12 @@ class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
   void _hover(Offset local) {
     if (_size.isEmpty) return;
     final point = normalizeToContent(local, _size, widget.contentAspect);
-    widget.controller.sendPointer(point.fx, point.fy);
+    _coalescer.submit(point.fx, point.fy);
   }
+
+  /// Sends the pending pointer position right away, so a click lands where the
+  /// user pressed rather than where the mouse was 8 ms earlier.
+  void _flushPointer() => _coalescer.flushNow();
 
   String _buttonFor(int button) {
     switch (button) {
@@ -123,6 +138,7 @@ class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
                 FocusScope.of(context).requestFocus(_focus);
                 if (!widget.interactive) return;
                 _hover(event.localPosition);
+                _flushPointer();
                 widget.controller.sendMouseButton(
                   _buttonFor(event.buttons),
                   state: true,

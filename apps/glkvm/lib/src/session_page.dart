@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'connect_page.dart';
 import 'input_surface.dart';
@@ -36,6 +38,7 @@ class SessionPage extends StatefulWidget {
 class _SessionPageState extends State<SessionPage> {
   late SessionController _controller;
   final List<String> _log = [];
+  final List<double> _frameTimes = [];
   bool _immersive = false;
   bool _showLog = false;
 
@@ -66,6 +69,36 @@ class _SessionPageState extends State<SessionPage> {
     if (widget.controller == null) {
       _controller.connect(widget.user, widget.password);
     }
+    SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
+    _frameReportTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _reportFrameTimings(),
+    );
+  }
+
+  Timer? _frameReportTimer;
+
+  /// Frame build/raster times prove the GPU pipeline is keeping up; they are
+  /// reported to the diagnostics log every few seconds.
+  void _onFrameTimings(List<FrameTiming> timings) {
+    for (final timing in timings) {
+      final total = timing.buildDuration + timing.rasterDuration;
+      _frameTimes.add(total.inMicroseconds / 1000);
+      if (_frameTimes.length > 240) _frameTimes.removeAt(0);
+    }
+  }
+
+  void _reportFrameTimings() {
+    if (_frameTimes.isEmpty) return;
+    final sorted = [..._frameTimes]..sort();
+    final p50 = sorted[sorted.length ~/ 2].toStringAsFixed(1);
+    final p99 =
+        sorted[(sorted.length * 0.99).floor().clamp(0, sorted.length - 1)]
+            .toStringAsFixed(1);
+    final line = 'frame p50 $p50 ms, p99 $p99 ms over ${sorted.length} frames';
+    _addLog(line);
+    debugPrint(line);
+    _frameTimes.clear();
   }
 
   void _onControllerChanged() {
@@ -87,6 +120,8 @@ class _SessionPageState extends State<SessionPage> {
 
   @override
   void dispose() {
+    SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
+    _frameReportTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
@@ -247,24 +282,56 @@ class _SessionPageState extends State<SessionPage> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
-          _statusChip(
-            _controller.phase.name,
-            Icons.link,
-            good: _controller.isStreaming,
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _statusChip(
+                    _controller.phase.name,
+                    Icons.link,
+                    good: _controller.isStreaming,
+                  ),
+                  _statusChip(
+                    _controller.hidOverDataChannel
+                        ? 'HID: datachannel'
+                        : 'HID: ws',
+                    Icons.keyboard,
+                    good: _controller.hidState?.usable ?? false,
+                  ),
+                  _statusChip(
+                    resolution,
+                    Icons.monitor,
+                    good: resolution != 'no signal',
+                  ),
+                  if (streamer?.fps != null)
+                    _statusChip('${streamer!.fps} fps', Icons.speed),
+                  if (_controller.metrics case final metrics?) ...[
+                    _statusChip(
+                      '${metrics.framesPerSecond?.toStringAsFixed(0) ?? '?'} fps',
+                      Icons.videocam,
+                      good: (metrics.framesPerSecond ?? 0) >= 20,
+                    ),
+                    _statusChip(
+                      '${((metrics.bitrateKbps ?? 0) / 1000).toStringAsFixed(1)} Mbps',
+                      Icons.network_check,
+                      good: (metrics.bitrateKbps ?? 0) >= 1000,
+                    ),
+                    _statusChip(
+                      'rtt ${metrics.roundTripMillis?.toStringAsFixed(0) ?? '?'} ms',
+                      Icons.timer,
+                      good: (metrics.roundTripMillis ?? 0) <= 80,
+                    ),
+                    _statusChip(
+                      'dec ${metrics.decodeMillisPerFrame?.toStringAsFixed(1) ?? '?'} ms',
+                      Icons.memory,
+                      good: (metrics.decodeMillisPerFrame ?? 99) <= 16,
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-          _statusChip(
-            _controller.hidOverDataChannel ? 'HID: datachannel' : 'HID: ws',
-            Icons.keyboard,
-            good: _controller.hidState?.usable ?? false,
-          ),
-          _statusChip(
-            resolution,
-            Icons.monitor,
-            good: resolution != 'no signal',
-          ),
-          if (streamer?.fps != null)
-            _statusChip('${streamer!.fps} fps', Icons.speed),
-          const Spacer(),
           if (_controller.errorMessage != null)
             Flexible(
               child: Text(

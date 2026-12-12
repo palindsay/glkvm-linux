@@ -202,11 +202,15 @@ class FakePeer implements VideoPeer {
   bool initialized = false;
   bool hidOpen = false;
   final hidFrames = <Uint8List>[];
+  List<Map<String, dynamic>> statsReports = const [];
   String? answerSdp;
   void Function(Map<String, dynamic>)? localCandidate;
   void Function()? remoteVideo;
   void Function(bool)? hidStateCb;
   void Function(Uint8List)? hidMessage;
+
+  @override
+  Future<List<Map<String, dynamic>>> stats() async => statsReports;
 
   @override
   Object? get videoRenderer => 'fake-renderer';

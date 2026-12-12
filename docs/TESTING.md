@@ -42,7 +42,7 @@ mocks, so the HTTP and WebSocket code paths actually execute:
   parsing across envelope shapes, relay URL resolution, missing URL, non-JSON
   responses.
 
-## App tests (26)
+## App tests (44)
 
 - `session_controller_test.dart` - orchestration against injected fakes: auth,
   info, state channel, Janus start/watch, offer answer, candidate trickle, HID
@@ -56,6 +56,13 @@ mocks, so the HTTP and WebSocket code paths actually execute:
   a session; login errors render; offline devices are not selectable.
 - `video_rect_test.dart` - letterbox and pillarbox geometry, corner mapping,
   clamping inside bars, degenerate inputs.
+- `stream_metrics_test.dart` - rate derivation from cumulative `getStats()`
+  counters, decode time, loss/drop flags, missing-report handling, diagnostics
+  formatting, EMA smoothing.
+- `pointer_coalescer_test.dart` - burst collapsing, per-interval flush cap,
+  immediate flush on click, dispose dropping pending state (fake clock).
+- `autoconnect_test.dart` - `GLKVM_AUTOCONNECT` parsing: scheme, port, colon in
+  password, malformed inputs.
 - `session_page_test.dart` also covers: held keys released on unmount, immersive
   mode keeping an exit affordance, and Reconnect building a fresh controller
   with the same credentials.
@@ -95,6 +102,22 @@ The packaged artifact was verified separately: `tool/package.sh` produced
 prefix without root, and the installed binary was launched from `/`, connected
 to the fake device, delivered key events and wrote a valid JPEG screenshot to
 `~/Pictures`.
+
+## Measured rendering performance
+
+The packaged binary was run on the host GPU (AMD Radeon Vega, Xwayland,
+1330x807) against the fake device with `GLKVM_AUTOCONNECT`, Impeller enabled:
+
+```
+Using the Impeller rendering backend (OpenGLESSDF)
+frame p50 9.3 ms, p99 9.5 ms over 4 frames
+```
+
+Under Xvfb with llvmpipe (no GPU) the same scene reports p50 ~42 ms, confirming
+the GPU path is what carries the rasterizer.
+
+`packages/kvm_core/tool/bench.dart` reports the input hot path on this host:
+0.16 us/HID key frame, 0.03 us/absolute move, 1.5 us/JSON fallback.
 
 ## Known gaps
 

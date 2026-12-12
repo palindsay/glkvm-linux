@@ -153,6 +153,52 @@ void main() {
     expect(janus.sent, contains('stop'));
   });
 
+  test('pollMetrics derives fps and bitrate from peer stats', () async {
+    await controller.connect('admin', 'secret');
+    final peer = controller.peer as FakePeer;
+    peer.statsReports = [
+      {
+        'id': 'in-1',
+        'type': 'inbound-rtp',
+        'values': {
+          'kind': 'video',
+          'framesReceived': 0,
+          'framesDecoded': 0,
+          'bytesReceived': 0,
+          'frameWidth': 1920,
+          'frameHeight': 1080,
+        },
+      },
+    ];
+    expect(await controller.pollMetrics(), isNotNull);
+    peer.statsReports = [
+      {
+        'id': 'in-1',
+        'type': 'inbound-rtp',
+        'values': {
+          'kind': 'video',
+          'framesReceived': 120,
+          'framesDecoded': 120,
+          'bytesReceived': 600000,
+          'frameWidth': 1920,
+          'frameHeight': 1080,
+        },
+      },
+    ];
+    final metrics = await controller.pollMetrics();
+    expect(metrics, isNotNull);
+    expect(controller.metrics, same(metrics));
+    expect(metrics!.framesPerSecond, greaterThan(0));
+    expect(metrics.frameWidth, 1920);
+  });
+
+  test('pollMetrics is a no-op without a video report', () async {
+    await controller.connect('admin', 'secret');
+    (controller.peer as FakePeer).statsReports = const [];
+    expect(await controller.pollMetrics(), isNull);
+    expect(controller.metrics, isNull);
+  });
+
   test('screenshot writes the device JPEG to disk', () async {
     final dir = await Directory.systemTemp.createTemp('glkvm-shot');
     addTearDown(() => dir.delete(recursive: true));

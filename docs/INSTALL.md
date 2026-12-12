@@ -43,6 +43,17 @@ flutter build linux --release
 For remote access, use **Sign in with GL account**, pick a bound device and
 enter that device's kvmd password when prompted.
 
+## Unattended start
+
+```bash
+GLKVM_AUTOCONNECT='admin:secret@192.168.1.50:443' glkvm
+```
+
+The value is `user:password@host[:port]`; an explicit scheme
+(`https://host:8443`) is also accepted. With it set, the client skips the
+connect page and opens the session immediately. Passwords containing `:` work
+(the first `:` separates user from password).
+
 ## Hardware-free demo
 
 ```bash

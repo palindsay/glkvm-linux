@@ -126,6 +126,80 @@ void main() {
     expect(keys.last['event'], {'key': 'ControlLeft', 'state': false});
   });
 
+  testWidgets('live stream metrics are shown in the status bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final peer = FakePeer();
+    final controller = SessionController(
+      client: FakeClient(),
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: peer,
+    );
+    await controller.connect('admin', 'secret');
+    peer.statsReports = [
+      {
+        'id': 'in',
+        'type': 'inbound-rtp',
+        'values': {
+          'kind': 'video',
+          'framesReceived': 0,
+          'framesDecoded': 0,
+          'bytesReceived': 0,
+          'frameWidth': 1920,
+          'frameHeight': 1080,
+        },
+      },
+      {
+        'id': 'pair',
+        'type': 'candidate-pair',
+        'values': {'state': 'succeeded', 'currentRoundTripTime': 0.021},
+      },
+    ];
+    await controller.pollMetrics();
+    peer.statsReports = [
+      {
+        'id': 'in',
+        'type': 'inbound-rtp',
+        'values': {
+          'kind': 'video',
+          'framesReceived': 120,
+          'framesDecoded': 120,
+          'bytesReceived': 900000,
+          'totalDecodeTime': 0.36,
+          'frameWidth': 1920,
+          'frameHeight': 1080,
+        },
+      },
+      {
+        'id': 'pair',
+        'type': 'candidate-pair',
+        'values': {'state': 'succeeded', 'currentRoundTripTime': 0.021},
+      },
+    ];
+    await controller.pollMetrics();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SessionPage(
+          baseUri: Uri.parse('https://device.local'),
+          user: 'admin',
+          password: 'secret',
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('Mbps'), findsOneWidget);
+    expect(find.textContaining('rtt'), findsOneWidget);
+    expect(find.textContaining('dec'), findsOneWidget);
+  });
+
   testWidgets('reconnect builds a fresh session with the same credentials', (
     tester,
   ) async {

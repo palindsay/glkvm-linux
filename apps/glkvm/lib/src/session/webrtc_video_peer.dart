@@ -23,6 +23,22 @@ class WebRtcVideoPeer implements VideoPeer {
   Object? get videoRenderer => renderer;
 
   @override
+  Future<List<Map<String, dynamic>>> stats() async {
+    final pc = _pc;
+    if (pc == null) return const [];
+    final reports = await pc.getStats();
+    return [
+      for (final report in reports)
+        {
+          'id': report.id,
+          'type': report.type,
+          'timestamp': report.timestamp,
+          'values': report.values,
+        },
+    ];
+  }
+
+  @override
   Future<void> initialize() async {
     await renderer.initialize();
     _pc = await createPeerConnection({

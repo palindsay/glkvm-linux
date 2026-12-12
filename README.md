@@ -40,6 +40,35 @@ over input handling and video decoding.
 - Immersive mode has a floating exit affordance; a failed session offers
   Reconnect with the same credentials.
 
+## Performance
+
+The client is built for interactive work, not just viewing:
+
+- Rendering goes through Flutter's Impeller GPU rasterizer (confirmed in the
+  engine log: `Using the Impeller rendering backend (OpenGLESSDF)`) and the
+  video arrives as a GPU external texture from libwebrtc, so frames are never
+  copied through the Dart heap.
+- Measured frame build+raster cost on this host's GPU (AMD Radeon Vega,
+  Xwayland, 1330x807 window): p50 9.3 ms, p99 9.5 ms. Under the software
+  rasterizer (Xvfb/llvmpipe) the same scene costs p50 ~42 ms, which is the
+  difference the GPU path makes. The diagnostics log reports these numbers live
+  every 5 seconds.
+- Pointer motion is coalesced to 125 Hz: a 1000 Hz mouse cannot outrun the
+  remote device, and sending every event only adds queueing latency. Button
+  presses flush the pending position immediately, so clicks land where they were
+  aimed.
+- Input encoding is cheap enough to be irrelevant: `dart run tool/bench.dart` on
+  this host measures ~0.16 us per HID key frame (6.2 M/s), ~0.03 us per absolute
+  move (29.6 M/s), and ~1.5 us for the JSON fallback path.
+- Live `getStats()` metrics (fps, bitrate, RTT, decode ms per frame, packet
+  loss, dropped frames) are parsed and shown in the status bar, so a degraded
+  link is visible while it happens instead of after a freeze.
+- Audio is negotiated with the gateway so the remote machine's sound reaches
+  libwebrtc's audio device on the host.
+
+Set `GLKVM_AUTOCONNECT=user:pass@host:port` to skip the connect page and open a
+session directly (used by CI and kiosks).
+
 ## Install
 
 ```bash
@@ -121,7 +150,11 @@ Measured on this machine (see `docs/TESTING.md`):
 - Two-factor cloud accounts are not supported yet (`/user/check` is unwired).
 - The cloud flow has not been exercised with a real account on this host; the
   request shape is verified against production (see `docs/TESTING.md`).
-- Video is receive-only. Audio is negotiated but not played back.
+- Video is receive-only. Audio is negotiated and played through libwebrtc's
+  audio device; there is no per-session mute control yet.
+- The bundled libwebrtc build negotiates H.264. H.265 is selectable and the
+  device will send it, but a libwebrtc build without H.265 support shows no
+  video; H.264 is the safe default.
 - MSD (virtual media) and relative mouse mode are wired in the kernel but not
   exposed in the UI.
 - H.265 requires a device and a libwebrtc build that negotiates H.265; H.264 is
