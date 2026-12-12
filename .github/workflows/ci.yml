@@ -23,8 +23,13 @@ jobs:
           flutter-version: 3.50.2
           cache: true
 
+      - name: Use the Dart SDK bundled with the pinned Flutter release
+        # A preinstalled dart on PATH formats and analyzes with a different SDK
+        # version than the one this project pins, so pin PATH explicitly.
+        run: echo "$(dirname "$(command -v flutter)")" >> "$GITHUB_PATH"
+
       - name: Format gate
-        run: dart format --output=none --set-exit-if-changed packages/kvm_core apps/glkvm
+        run: dart --version && dart format --output=none --set-exit-if-changed packages/kvm_core apps/glkvm
 
       - name: Analyze
         run: |

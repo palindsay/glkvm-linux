@@ -8,7 +8,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 echo "== format gate"
-dart format --output=none --set-exit-if-changed packages/kvm_core apps/glkvm
+# Use the Dart bundled with the pinned Flutter SDK so the gate matches CI.
+DART_BIN="$(dirname "$(command -v flutter)")/dart"
+"$DART_BIN" --version
+"$DART_BIN" format --output=none --set-exit-if-changed packages/kvm_core apps/glkvm
 
 echo "== kernel analyze"
 (cd packages/kvm_core && dart pub get >/dev/null && dart analyze)
