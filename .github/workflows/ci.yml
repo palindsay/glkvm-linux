@@ -28,13 +28,21 @@ jobs:
         # version than the one this project pins, so pin PATH explicitly.
         run: echo "$(dirname "$(command -v flutter)")" >> "$GITHUB_PATH"
 
+      - name: Install dependencies
+        # The formatter's style depends on the package language version resolved
+        # from .dart_tool/package_config.json, so resolve dependencies before
+        # running the format gate.
+        run: |
+          (cd packages/kvm_core && dart pub get)
+          (cd apps/glkvm && flutter pub get)
+
       - name: Format gate
         run: dart --version && dart format --output=none --set-exit-if-changed packages/kvm_core apps/glkvm
 
       - name: Analyze
         run: |
-          (cd packages/kvm_core && dart pub get && dart analyze)
-          (cd apps/glkvm && flutter pub get && flutter analyze --no-fatal-infos)
+          (cd packages/kvm_core && dart analyze)
+          (cd apps/glkvm && flutter analyze --no-fatal-infos)
 
       - name: Kernel tests
         run: cd packages/kvm_core && dart test

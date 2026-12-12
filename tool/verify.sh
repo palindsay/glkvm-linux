@@ -7,6 +7,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+echo "== dependencies"
+(cd packages/kvm_core && dart pub get >/dev/null)
+(cd apps/glkvm && flutter pub get >/dev/null)
+
 echo "== format gate"
 # Use the Dart bundled with the pinned Flutter SDK so the gate matches CI.
 DART_BIN="$(dirname "$(command -v flutter)")/dart"
@@ -14,7 +18,7 @@ DART_BIN="$(dirname "$(command -v flutter)")/dart"
 "$DART_BIN" format --output=none --set-exit-if-changed packages/kvm_core apps/glkvm
 
 echo "== kernel analyze"
-(cd packages/kvm_core && dart pub get >/dev/null && dart analyze)
+(cd packages/kvm_core && dart analyze)
 
 echo "== kernel tests + coverage"
 (cd packages/kvm_core && rm -rf coverage && dart test --coverage=coverage)
@@ -35,7 +39,7 @@ print(f'kernel line coverage: {100 * hit / total:.1f}% ({hit}/{total})')
 PY
 
 echo "== app analyze"
-(cd apps/glkvm && flutter pub get >/dev/null && flutter analyze --no-fatal-infos)
+(cd apps/glkvm && flutter analyze --no-fatal-infos)
 
 echo "== app tests"
 (cd apps/glkvm && flutter test)
