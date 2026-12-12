@@ -14,7 +14,7 @@ runs the format gate, both analyzers, kernel tests with coverage, app tests
 datachannel integration test, the release build and a headless launch
 screenshot. CI runs the same steps on every push to `main`.
 
-## Kernel coverage (96.7%, 896/927 lines)
+## Kernel coverage (96.8%, 929/960 lines)
 
 | file | coverage |
 |---|---|
@@ -30,18 +30,22 @@ screenshot. CI runs the same steps on every push to `main`.
 | `discovery/discovery.dart` | 95.3% |
 | `janus/janus_signaling.dart` | 93.9% |
 | `discovery/subnet.dart` | 90.2% |
-| **total** | **96.7%** |
+| `hid/keyboard_actions.dart` | 100% |
+| **total** | **96.8%** |
 
 The remainder is `toString()` helpers, timeout branches that need a silent
 network, and four lines of `NetworkInterface.list` in `localSubnets` (the only
 dart:io call the tests cannot fake).
 
-## Kernel tests (115)
+## Kernel tests (123)
 
 Socket-level against real local servers, not mocked HTTP stacks:
 
 - HID framing and key mapping: every opcode, signed 16-bit encoding, clamping,
   normalized-to-absolute mapping, JSON fallback, USB HID page masking.
+- Keyboard actions: chord parsing and aliases, press/release ordering, text
+  expansion with Shift, punctuation and control characters, unsupported
+  character reporting, validation against the supported code table.
 - kvmd client: login form encoding, token propagation, error envelopes, ATX,
   MSD state/params/enable/remove, streamer and HID params, snapshot bytes and
   failures, ws/janus URL derivation for http and https.
@@ -59,7 +63,7 @@ Socket-level against real local servers, not mocked HTTP stacks:
   -> A -> TXT, missing records, duplicate services, lookup failures), merge and
   deduplication between mDNS and scan.
 
-## App tests (108, including 8 visual-regression goldens)
+## App tests (125, including 14 visual-regression goldens)
 
 - Session controller: auth, info, state channel, Janus start/watch, offer
   answer, candidates, HID routing, device state events, ATX and format changes,
@@ -68,7 +72,10 @@ Socket-level against real local servers, not mocked HTTP stacks:
   writing, teardown.
 - Session page: toolbar and status at multiple sizes, held-key release, mute,
   mouse mode, virtual-media dialog (mount/detach/close), log panel, screenshot,
-  reconnect, error rendering.
+  reconnect, error rendering, toolbar collapse/expand, power confirmation,
+  send-keys panel (predefined and custom chords, validation), paste/type text,
+  macros (add, send, delete, persistence, invalid rejection), session info,
+  mouse jiggler start/stop.
 - Input surface: pointer down/up/scroll, key press/release, release on focus
   loss, non-interactive mode.
 - Connect page: validation, host normalization, 2FA field formatting and
@@ -81,8 +88,10 @@ Socket-level against real local servers, not mocked HTTP stacks:
 - Settings and autoconnect: round-trip persistence, corrupt file fallback,
   `GLKVM_AUTOCONNECT` parsing, `GlkvmApp` routing.
 - Visual regression: goldens for the connect page (clean and validation error),
-  discovery page (devices and empty), session page, virtual-media dialog, cloud
-  two-factor dialog and cloud device list. Regenerate after an intentional UI
+  discovery page (devices and empty), session page (full and collapsed toolbar),
+  virtual-media dialog, send-keys dialog, macros dialog, type-text dialog,
+  session-info dialog, power confirmation, cloud two-factor dialog and cloud
+  device list. Regenerate after an intentional UI
   change with `make goldens`.
 
 ## Integration test (real Linux engine)

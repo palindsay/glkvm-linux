@@ -14,8 +14,8 @@ them).
 2. Unpack and install per user (no root):
 
    ```bash
-   tar xzf glkvm-1.1.0-linux-x86_64.tar.gz
-   cd glkvm-1.1.0-linux-x86_64
+   tar xzf glkvm-1.2.0-linux-x86_64.tar.gz
+   cd glkvm-1.2.0-linux-x86_64
    ./install.sh
    ```
 
@@ -31,7 +31,13 @@ Then:
   the password the way kvmd expects.
 - **Control the machine**: the toolbar has power, reset, H.264/H.265, keyframe
   refresh, screenshot, immersive mode, audio mute, absolute/relative mouse and
-  virtual media. Keyboard and pointer go straight to the target.
+  virtual media. Power off and reset ask for confirmation.
+- **Keyboard tools**: the wrench menu sends common chords (`Ctrl+Alt+Del`,
+  `Ctrl+Alt+F2`, ...), runs saved macros, types a pasted block of text on the
+  target, starts the mouse jiggler and shows session info. Macros are stored in
+  `~/.config/glkvm-linux/settings.json` next to the host and user name.
+- **Hide the toolbar**: the chevron on the left collapses it; the arrow at the
+  top brings it back.
 
 Nothing is stored except the host and user name, in
 `~/.config/glkvm-linux/settings.json`.

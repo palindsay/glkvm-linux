@@ -237,4 +237,114 @@ void main() {
       matchesGoldenFile('goldens/cloud_devices.png'),
     );
   });
+
+  Future<SessionPage> sessionPage() async {
+    final controller = SessionController(
+      client: FakeClient(),
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: FakePeer(),
+    );
+    await controller.connect('admin', 'secret');
+    return SessionPage(
+      baseUri: Uri.parse('https://device.local'),
+      user: 'admin',
+      password: 'secret',
+      controller: controller,
+    );
+  }
+
+  Future<void> openTools(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('tools-menu')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  testWidgets('session page with collapsed toolbar', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('collapse-toolbar-button')));
+    await tester.pump();
+    await expectLater(
+      find.byType(SessionPage),
+      matchesGoldenFile('goldens/session_page_collapsed.png'),
+    );
+  });
+
+  testWidgets('send keys dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await openTools(tester);
+    await tester.tap(find.text('Send keys'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/send_keys_dialog.png'),
+    );
+  });
+
+  testWidgets('macros dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await openTools(tester);
+    await tester.tap(find.text('Macros'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.enterText(find.byKey(const Key('new-macro-name')), 'BIOS');
+    await tester.enterText(
+      find.byKey(const Key('new-macro-combo')),
+      'ctrl+alt+f2',
+    );
+    await tester.tap(find.byKey(const Key('add-macro-button')));
+    await tester.pump();
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/macros_dialog.png'),
+    );
+  });
+
+  testWidgets('type text dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await openTools(tester);
+    await tester.tap(find.text('Type text'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/type_text_dialog.png'),
+    );
+  });
+
+  testWidgets('session info dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await openTools(tester);
+    await tester.tap(find.text('Session info'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/session_info_dialog.png'),
+    );
+  });
+
+  testWidgets('power confirmation dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('power-off-button')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/power_confirm_dialog.png'),
+    );
+  });
 }

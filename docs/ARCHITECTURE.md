@@ -58,7 +58,11 @@ The dependency direction is one-way: `apps/glkvm` depends on `kvm_core`;
    open, the controller falls back to `/api/ws` JSON events.
 6. **Metrics**: `getStats()` is polled once per second and converted into
    `StreamMetrics` deltas (fps, bitrate, decode ms/frame, jitter, loss, RTT).
-7. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
+7. **Keyboard tooling**: `kvm_core` exposes `parseCombo`, `comboEvents` and
+   `textKeyEvents`, so chords and typed text are pure functions over
+   `KeyboardEvent.code` identifiers; the session controller only frames them.
+   Macros persist through `ConnectionSettings`.
+8. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
    `set_connected`), relative mouse (`/api/hid/set_params mouse_output`) and
    audio mute (received audio track `enabled`) are driven from the session
    controller and surfaced in the toolbar.

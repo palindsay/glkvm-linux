@@ -41,7 +41,7 @@ void main() {
 
       final raw = File('${dir.path}/settings.json').readAsStringSync();
       final json = jsonDecode(raw) as Map<String, dynamic>;
-      expect(json.keys.toSet(), {'host', 'user'});
+      expect(json.keys.toSet(), {'host', 'user', 'macros'});
     });
 
     test('corrupt files fall back to defaults', () {

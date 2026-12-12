@@ -26,6 +26,7 @@ export 'src/discovery/probe.dart';
 export 'src/discovery/subnet.dart';
 export 'src/cloud/rsa.dart';
 export 'src/hid/hid_codec.dart';
+export 'src/hid/keyboard_actions.dart';
 export 'src/hid/keymap.dart';
 export 'src/janus/janus_signaling.dart';
 export 'src/kvmd/kvmd_client.dart';

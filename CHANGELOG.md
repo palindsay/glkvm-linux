@@ -3,6 +3,28 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog, and the project adheres to Semantic Versioning.
 
+## [1.2.0] - 2026-12-12
+
+### Added
+
+- Professional session toolbar: grouped actions, collapsible toolbar, and
+  confirmation dialogs for power-off and reset.
+- Send-keys panel with the chords every KVM console ships (`Ctrl+Alt+Del`,
+  `Ctrl+Alt+F1/F2`, `Ctrl+Shift+Esc`, `Alt+Tab`, `Alt+F4`, Super, Escape) plus a
+  validated free-form chord field.
+- Saved macros, persisted in `settings.json`, with send and delete actions.
+- Type-text panel that sends a pasted block as keystrokes (non-ASCII skipped).
+- Session-info dialog: device, firmware, resolution, codec, input transport,
+  fps, bitrate, RTT and decode time.
+- Mouse jiggler to keep the target awake during long installs.
+- Kernel keyboard-action helpers (`parseCombo`, `comboEvents`, `textKeyEvents`)
+  with unit tests.
+
+### Changed
+
+- Test coverage: kernel 96.8% (123 tests), app 87.7% (125 tests, 14 goldens).
+- Visual regression suite now covers the new dialogs and the collapsed toolbar.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added

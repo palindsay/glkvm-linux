@@ -34,6 +34,14 @@ developers.
   so modifiers cannot stick on the remote host.
 - **Virtual media**: browse the images stored on the device and attach one as a
   USB drive (read-only ISO or disk image) to the target.
+- **Keyboard tooling**: one-click chords (`Ctrl+Alt+Del`, `Ctrl+Alt+F2`,
+  `Ctrl+Shift+Esc`, ...), saved macros, and a type-text panel that sends a
+  pasted block as keystrokes. Non-ASCII characters are skipped.
+- **Session safety**: power-off and reset ask for confirmation, the toolbar
+  collapses out of the way, and a session-info panel reports device, transport
+  and live stream health.
+- **Mouse jiggler**: nudges the pointer periodically so the target does not
+  idle-lock during long installs.
 - **Audio and mouse modes**: mute/unmute the remote machine's audio and switch
   the HID gadget between absolute and relative mouse output for games.
 - **Video and performance**: GPU external-texture rendering through Impeller,
@@ -62,8 +70,8 @@ Download or build `dist/glkvm-<version>-linux-x86_64.tar.gz`:
 
 ```bash
 ./tool/package.sh
-tar xzf dist/glkvm-1.1.0-linux-x86_64.tar.gz
-cd glkvm-1.1.0-linux-x86_64 && ./install.sh   # per-user install, no root
+tar xzf dist/glkvm-1.2.0-linux-x86_64.tar.gz
+cd glkvm-1.2.0-linux-x86_64 && ./install.sh   # per-user install, no root
 glkvm
 ```
 

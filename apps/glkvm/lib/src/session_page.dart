@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'connect_page.dart';
 import 'input_surface.dart';
+import 'keyboard_dialogs.dart';
+import 'settings.dart';
 import 'session/session_controller.dart';
 
 /// Live session screen: stream, input capture, power controls and diagnostics.
@@ -22,6 +24,7 @@ class SessionPage extends StatefulWidget {
     required this.password,
     this.controller,
     this.rebuild,
+    this.settingsDir,
   });
 
   final Uri baseUri;
@@ -35,6 +38,9 @@ class SessionPage extends StatefulWidget {
   /// to a live controller against [baseUri].
   final SessionController Function()? rebuild;
 
+  /// Directory used to persist macros; defaults to the user config dir.
+  final Directory? settingsDir;
+
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
@@ -45,6 +51,11 @@ class _SessionPageState extends State<SessionPage> {
   final List<double> _frameTimes = [];
   bool _immersive = false;
   bool _showLog = false;
+  bool _collapsed = false;
+  bool _jiggler = false;
+  Timer? _jigglerTimer;
+  List<SavedMacro> _macros = const [];
+  ConnectionSettings _settings = const ConnectionSettings();
 
   SessionController _build() {
     final rebuild = widget.rebuild;
@@ -74,6 +85,8 @@ class _SessionPageState extends State<SessionPage> {
     if (widget.controller == null) {
       _controller.connect(widget.user, widget.password);
     }
+    _settings = ConnectionSettings.load(dir: widget.settingsDir);
+    _macros = _settings.macros;
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
     _frameReportTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -127,6 +140,7 @@ class _SessionPageState extends State<SessionPage> {
   void dispose() {
     SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
     _frameReportTimer?.cancel();
+    _jigglerTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
@@ -178,31 +192,38 @@ class _SessionPageState extends State<SessionPage> {
 
   Widget _toolbar() {
     final info = _controller.info;
+    final device = info?.model == null
+        ? widget.baseUri.host
+        : '${info!.model} · ${widget.baseUri.host}';
     return Container(
       height: 48,
       color: const Color(0xFF1B1D21),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
             IconButton(
+              key: const Key('collapse-toolbar-button'),
+              tooltip: 'Collapse toolbar',
+              icon: const Icon(Icons.chevron_left),
+              onPressed: () => setState(() => _collapsed = true),
+            ),
+            IconButton(
               tooltip: 'Disconnect',
               icon: const Icon(Icons.arrow_back),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260),
+              constraints: const BoxConstraints(maxWidth: 240),
               child: Text(
-                info?.model == null
-                    ? widget.baseUri.host
-                    : '${info!.model} · ${widget.baseUri.host}',
+                device,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             _toolbarButton(
               'Power on',
               Icons.power_settings_new,
@@ -211,14 +232,17 @@ class _SessionPageState extends State<SessionPage> {
             _toolbarButton(
               'Power off',
               Icons.power_off,
-              () => _controller.atxPower('off'),
+              () => _confirmPower('off', 'Power off the target?'),
+              key: const Key('power-off-button'),
             ),
             _toolbarButton(
               'Reset',
               Icons.restart_alt,
-              () => _controller.atxClick('reset'),
+              () => _confirmPower('reset', 'Reset the target?'),
+              key: const Key('reset-button'),
             ),
-            const SizedBox(width: 8),
+            _toolsMenu(),
+            const _ToolbarDivider(),
             DropdownButton<int>(
               value: _controller.videoFormat,
               underline: const SizedBox.shrink(),
@@ -241,6 +265,7 @@ class _SessionPageState extends State<SessionPage> {
               _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
               () => setState(() => _immersive = !_immersive),
             ),
+            const _ToolbarDivider(),
             _toolbarButton(
               _controller.audioMuted ? 'Unmute audio' : 'Mute audio',
               _controller.audioMuted ? Icons.volume_off : Icons.volume_up,
@@ -271,6 +296,233 @@ class _SessionPageState extends State<SessionPage> {
       ),
     );
   }
+
+  Widget _toolsMenu() {
+    return PopupMenuButton<String>(
+      key: const Key('tools-menu'),
+      tooltip: 'Tools',
+      icon: const Icon(Icons.build, size: 20),
+      onSelected: (value) {
+        switch (value) {
+          case 'keys':
+            _openShortcuts();
+          case 'macros':
+            _openMacros();
+          case 'paste':
+            _openPaste();
+          case 'jiggler':
+            _toggleJiggler();
+          case 'info':
+            _openInfo();
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: 'keys',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.keyboard_alt_outlined),
+            title: Text('Send keys'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'macros',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.bolt),
+            title: Text('Macros'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'paste',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.content_paste),
+            title: Text('Type text'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'jiggler',
+          child: ListTile(
+            dense: true,
+            leading: Icon(_jiggler ? Icons.mouse : Icons.mouse_outlined),
+            title: Text(
+              _jiggler ? 'Stop mouse jiggler' : 'Start mouse jiggler',
+            ),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'info',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.info_outline),
+            title: Text('Session info'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _collapsedToolbar() {
+    return Container(
+      height: 28,
+      color: const Color(0xFF1B1D21),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          IconButton(
+            key: const Key('expand-toolbar-button'),
+            tooltip: 'Expand toolbar',
+            icon: const Icon(Icons.chevron_right, size: 18),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 28),
+            onPressed: () => setState(() => _collapsed = false),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            '${_controller.info?.model ?? widget.baseUri.host}'
+            '${_jiggler ? ' · jiggler on' : ''}',
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Power off and reset are destructive, so ask first, the way every KVM web
+  /// console does.
+  Future<void> _confirmPower(String action, String question) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(question),
+        content: const Text(
+          'The target may lose unsaved work. The KVM itself stays online.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('power-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('power-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (action == 'reset') {
+      await _controller.atxClick('reset');
+    } else {
+      await _controller.atxPower(action);
+    }
+  }
+
+  Future<void> _openShortcuts() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ShortcutPanel(
+        onSend: _controller.sendCombo,
+        onSaved: (macro) {
+          _addMacro(macro);
+        },
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openPaste() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => PasteTextDialog(onSend: _controller.typeText),
+    );
+  }
+
+  Future<void> _openMacros() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setDialogState) => MacrosDialog(
+          macros: _macros,
+          onSend: _controller.sendCombo,
+          onDelete: (macro) {
+            setState(() {
+              _macros = [..._macros]..removeWhere((m) => m.name == macro.name);
+            });
+            _persistMacros();
+            setDialogState(() {});
+          },
+          onAdd: (macro) {
+            _addMacro(macro);
+            setDialogState(() {});
+          },
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _addMacro(SavedMacro macro) {
+    setState(() {
+      _macros = [
+        for (final existing in _macros)
+          if (existing.name != macro.name) existing,
+        macro,
+      ];
+    });
+    _persistMacros();
+  }
+
+  void _persistMacros() {
+    _settings = _settings.copyWith(macros: _macros);
+    _settings.save(dir: widget.settingsDir);
+  }
+
+  Future<void> _openInfo() async {
+    final info = _controller.info;
+    final streamer = _controller.streamerState;
+    final metrics = _controller.metrics;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => SessionInfoDialog(
+        host: widget.baseUri.host,
+        model: info?.model,
+        firmware: info?.serverVersion,
+        resolution: streamer?.width != null && streamer?.height != null
+            ? '${streamer!.width}x${streamer.height}'
+            : info?.resolution,
+        codec: _controller.videoFormat == 1
+            ? 'H.265 (WebRTC)'
+            : 'H.264 (WebRTC)',
+        hidTransport: _controller.hidOverDataChannel
+            ? 'datachannel'
+            : 'kvmd websocket',
+        fps: metrics?.framesPerSecond,
+        bitrateKbps: metrics?.bitrateKbps,
+        roundTripMillis: metrics?.roundTripMillis,
+        decodeMillis: metrics?.decodeMillisPerFrame,
+      ),
+    );
+  }
+
+  /// Moves the pointer a few pixels every 30 seconds so the target does not
+  /// idle-lock during long installs, mirroring JetKVM's mouse jiggler.
+  void _toggleJiggler() {
+    setState(() => _jiggler = !_jiggler);
+    _jigglerTimer?.cancel();
+    if (!_jiggler) return;
+    _controller.onLog('Mouse jiggler started');
+    _jigglerTimer = Timer.periodic(jigglerInterval, (_) {
+      _controller.sendRelative(3, 2);
+      _controller.sendRelative(-3, -2);
+    });
+  }
+
+  /// How often the jiggler nudges the pointer; tests shorten it.
+  Duration jigglerInterval = const Duration(seconds: 30);
 
   Widget _toolbarButton(
     String tooltip,
@@ -414,7 +666,7 @@ class _SessionPageState extends State<SessionPage> {
       backgroundColor: const Color(0xFF101215),
       body: Column(
         children: [
-          if (!_immersive) _toolbar(),
+          if (!_immersive) _collapsed ? _collapsedToolbar() : _toolbar(),
           Expanded(
             child: Stack(
               children: [
@@ -484,6 +736,21 @@ class _SessionPageState extends State<SessionPage> {
           if (!_immersive) _statusBar(),
         ],
       ),
+    );
+  }
+}
+
+/// Thin vertical separator between toolbar groups.
+class _ToolbarDivider extends StatelessWidget {
+  const _ToolbarDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 22,
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      color: Colors.white24,
     );
   }
 }

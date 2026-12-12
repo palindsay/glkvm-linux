@@ -198,6 +198,35 @@ class SessionController extends ChangeNotifier {
   // ---------------------------------------------------------------------
   // Input
 
+  /// Delay between keystrokes when typing a pasted string. Tests set this to
+  /// zero so the whole string is delivered synchronously.
+  Duration typingInterval = const Duration(milliseconds: 12);
+
+  /// Presses a key chord (e.g. `Ctrl+Alt+Del`) as one combination: modifiers
+  /// stay down until the final key has been pressed.
+  void sendCombo(List<String> codes) {
+    for (final event in comboEvents(codes)) {
+      sendKey(event.code, state: event.state);
+    }
+  }
+
+  /// Types [text] into the target one character at a time. Characters the
+  /// client cannot map (non-ASCII) are skipped and reported in the log.
+  Future<void> typeText(String text) async {
+    final skipped = <String>[];
+    final events = textKeyEvents(text, skipped: skipped);
+    if (skipped.isNotEmpty) {
+      onLog('Typed text skipped unsupported characters: ${skipped.join()}');
+    }
+    for (final event in events) {
+      sendKey(event.code, state: event.state);
+      if (typingInterval > Duration.zero) {
+        await Future<void>.delayed(typingInterval);
+      }
+    }
+    onLog('Typed ${text.length} characters');
+  }
+
   void sendKey(String code, {required bool state}) {
     if (hidOverDataChannel) {
       peer.sendHid(HidCodec.key(code, state: state));
