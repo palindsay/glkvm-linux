@@ -33,7 +33,10 @@ class SessionController extends ChangeNotifier {
   final KvmdEventsClient events;
   final JanusSignaling janus;
   final VideoPeer peer;
-  final void Function(String message) onLog;
+
+  /// Diagnostics sink. The session page replaces this with its own log panel
+  /// when a controller is injected.
+  void Function(String message) onLog;
 
   int videoFormat;
   int orientation;
@@ -46,6 +49,15 @@ class SessionController extends ChangeNotifier {
   StreamerState? streamerState;
   bool videoLive = false;
   bool hidOverDataChannel = false;
+
+  /// Remote audio playback is muted by the user.
+  bool audioMuted = false;
+
+  /// HID mouse output is relative (`usb_rel`) instead of absolute.
+  bool relativeMouse = false;
+
+  /// Last virtual-media state read from the device, if any.
+  MsdState? msdState;
 
   StreamSubscription<JanusEvent>? _janusSub;
   StreamSubscription<KvmdEvent>? _eventSub;
@@ -258,6 +270,52 @@ class SessionController extends ChangeNotifier {
     await client.setStreamerParams({'video_format': format});
     janus.sendWatch(videoFormat: format, orientation: orientation);
     notifyListeners();
+  }
+
+  /// Mutes or unmutes the remote machine's audio.
+  Future<void> setAudioMuted(bool muted) async {
+    audioMuted = muted;
+    await peer.setAudioMuted(muted);
+    onLog(muted ? 'Audio muted' : 'Audio unmuted');
+    notifyListeners();
+  }
+
+  /// Switches the device's mouse gadget between absolute and relative output.
+  ///
+  /// Relative mode is what games and some legacy OSes need; absolute is the
+  /// default for desktop control.
+  Future<void> setRelativeMouse(bool relative) async {
+    relativeMouse = relative;
+    await client.setHidParams({'mouse_output': relative ? 'usb_rel' : 'usb'});
+    onLog('Mouse output: ${relative ? 'relative' : 'absolute'}');
+    notifyListeners();
+  }
+
+  /// Reads `/api/msd` and stores the result.
+  Future<MsdState?> refreshMsd() async {
+    try {
+      msdState = await client.getMsdState();
+      notifyListeners();
+      return msdState;
+    } on KvmdException catch (error) {
+      onLog('Virtual media unavailable: ${error.message}');
+      return null;
+    }
+  }
+
+  /// Selects a stored image as the presented drive.
+  Future<void> mountMsd(String image, {bool cdrom = false}) async {
+    await client.setMsdParams(image: image, cdrom: cdrom, rw: false);
+    await client.setMsdConnected(true);
+    onLog('Mounted $image');
+    await refreshMsd();
+  }
+
+  /// Detaches the presented drive from the target.
+  Future<void> unmountMsd() async {
+    await client.setMsdConnected(false);
+    onLog('Virtual media detached');
+    await refreshMsd();
   }
 
   /// Grabs one JPEG frame from the device and writes it to [path].

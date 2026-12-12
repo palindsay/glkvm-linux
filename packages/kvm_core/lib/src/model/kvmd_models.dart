@@ -145,6 +145,68 @@ class StreamerState {
   }
 }
 
+/// Virtual media state from `/api/msd`.
+class MsdState {
+  const MsdState({
+    this.enabled,
+    this.online,
+    this.busy,
+    this.image,
+    this.cdrom,
+    this.rw,
+    this.connected,
+    this.images = const [],
+    this.free,
+  });
+
+  final bool? enabled;
+  final bool? online;
+  final bool? busy;
+
+  /// Image currently presented to the target, if any.
+  final String? image;
+  final bool? cdrom;
+  final bool? rw;
+  final bool? connected;
+
+  /// Stored image names, sorted.
+  final List<String> images;
+
+  /// Free bytes reported by the device, if any.
+  final int? free;
+
+  factory MsdState.fromJson(Map<String, dynamic> json) {
+    final storage = json['storage'];
+    final images = <String>[];
+    int? free;
+    if (storage is Map) {
+      free = (storage['free'] as num?)?.toInt();
+      final stored = storage['images'];
+      if (stored is Map) {
+        for (final name in stored.keys) {
+          images.add('$name');
+        }
+      }
+    }
+    images.sort();
+    final drive = json['drive'];
+    return MsdState(
+      enabled: json['enabled'] as bool?,
+      online: json['online'] as bool?,
+      busy: json['busy'] as bool?,
+      image: drive is Map ? drive['image'] as String? : null,
+      cdrom: drive is Map ? drive['cdrom'] as bool? : null,
+      rw: drive is Map ? drive['rw'] as bool? : null,
+      connected: drive is Map ? drive['connected'] as bool? : null,
+      images: images,
+      free: free,
+    );
+  }
+
+  @override
+  String toString() => 'MsdState(image: $image, images: ${images.length})';
+}
+
 /// An error returned by the device, either as `{"ok": false, "error": ...}`
 /// or as a raw HTTP failure.
 class KvmdException implements Exception {

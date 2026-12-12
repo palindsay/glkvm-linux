@@ -96,6 +96,25 @@ void main() {
       ]);
     });
 
+    test('derives /24 subnets from IPv4 addresses and skips IPv6', () {
+      final subnets = subnetsFromAddresses([
+        InternetAddress('192.168.8.50'),
+        InternetAddress('10.1.2.3'),
+        InternetAddress('fe80::1'),
+      ]);
+      expect(subnets.map((s) => s.toString()).toSet(), {
+        '192.168.8.0/24',
+        '10.1.2.0/24',
+      });
+    });
+
+    test('honours a custom prefix', () {
+      final subnets = subnetsFromAddresses([
+        InternetAddress('172.16.5.9'),
+      ], prefix: 16);
+      expect(subnets.single.toString(), '172.16.0.0/16');
+    });
+
     test('rejects malformed input', () {
       expect(() => Subnet.parse('1.2.3'), throwsFormatException);
       expect(() => Subnet.parse('1.2.3.4/33'), throwsArgumentError);
@@ -158,6 +177,67 @@ void main() {
       );
       expect(device, isNotNull);
       expect(device!.serverVersion, isNotNull);
+    });
+  });
+
+  group('KvmdProbe over TLS', () {
+    Future<HttpServer> secureKvmd() async {
+      final context = SecurityContext()
+        ..useCertificateChain('test/fixtures/cert.pem')
+        ..usePrivateKey('test/fixtures/key.pem');
+      final server = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        context,
+      );
+      server.listen((request) async {
+        request.response.headers.contentType = ContentType.json;
+        if (request.uri.path == '/api/info') {
+          request.response.write(
+            jsonEncode({
+              'ok': true,
+              'result': {
+                'meta': {
+                  'server': {'version': '1.10.3'},
+                  'host': 'glkvm',
+                },
+              },
+            }),
+          );
+        } else if (request.uri.path == '/api/upgrade/version') {
+          request.response.write(
+            jsonEncode({
+              'ok': true,
+              'result': {'version': '1.10.3', 'model': 'RM1'},
+            }),
+          );
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+        }
+        await request.response.close();
+      });
+      return server;
+    }
+
+    test('accepts a self-signed device certificate', () async {
+      final server = await secureKvmd();
+      addTearDown(() => server.close(force: true));
+      final device = await KvmdProbe(
+        timeout: const Duration(seconds: 2),
+      ).probe('127.0.0.1', server.port, secure: true);
+      expect(device, isNotNull);
+      expect(device!.model, 'RM1');
+      expect(device.secure, isTrue);
+      expect(device.baseUri.scheme, 'https');
+    });
+
+    test('rejects a self-signed certificate when verification is on', () async {
+      final server = await secureKvmd();
+      addTearDown(() => server.close(force: true));
+      final device = await KvmdProbe(
+        trustSelfSigned: false,
+      ).probe('127.0.0.1', server.port, secure: true);
+      expect(device, isNull);
     });
   });
 

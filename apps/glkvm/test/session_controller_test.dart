@@ -210,4 +210,105 @@ void main() {
     await controller.saveScreenshot(path);
     expect(await File(path).readAsBytes(), [1, 2, 3]);
   });
+
+  test('audio mute reaches the peer and is reflected in state', () async {
+    await controller.connect('admin', 'secret');
+    await controller.setAudioMuted(true);
+    expect(controller.audioMuted, isTrue);
+    expect((controller.peer as FakePeer).audioMuted, isTrue);
+    await controller.setAudioMuted(false);
+    expect(controller.audioMuted, isFalse);
+    expect((controller.peer as FakePeer).audioMuted, isFalse);
+  });
+
+  test('mouse mode switches the HID gadget output', () async {
+    await controller.connect('admin', 'secret');
+    await controller.setRelativeMouse(true);
+    expect(controller.relativeMouse, isTrue);
+    expect(
+      (controller.client as FakeClient).calls,
+      contains('hid:{mouse_output: usb_rel}'),
+    );
+    await controller.setRelativeMouse(false);
+    expect(
+      (controller.client as FakeClient).calls,
+      contains('hid:{mouse_output: usb}'),
+    );
+  });
+
+  test('virtual media refresh, mount and unmount use the device API', () async {
+    await controller.connect('admin', 'secret');
+    final state = await controller.refreshMsd();
+    expect(state, isNotNull);
+    expect(state!.images, ['debian.iso']);
+    expect(controller.msdState, isNotNull);
+
+    await controller.mountMsd('debian.iso', cdrom: true);
+    final calls = (controller.client as FakeClient).calls;
+    expect(calls, contains('msdParams:debian.iso:true:false'));
+    expect(calls, contains('msdConnected:true'));
+
+    await controller.unmountMsd();
+    expect(
+      (controller.client as FakeClient).calls,
+      contains('msdConnected:false'),
+    );
+  });
+
+  test('virtual media refresh tolerates an unavailable endpoint', () async {
+    await controller.connect('admin', 'secret');
+    (controller.client as FakeClient).failMsd = true;
+    expect(await controller.refreshMsd(), isNull);
+    expect(controller.msdState, isNull);
+  });
+
+  test('login failure moves the session into the error phase', () async {
+    final client = FakeClient()..failLogin = true;
+    final failing = SessionController(
+      client: client,
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: FakePeer(),
+    );
+    await failing.connect('admin', 'wrong');
+    expect(failing.phase, SessionPhase.error);
+    expect(failing.errorMessage, contains('bad credentials'));
+    failing.dispose();
+  });
+
+  test('a signaling error fails the session', () async {
+    await controller.connect('admin', 'secret');
+    final janus = controller.janus as FakeJanus;
+    janus.controller.addError(const SocketException('gateway gone'));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(controller.phase, SessionPhase.error);
+    expect(controller.errorMessage, contains('Signaling error'));
+  });
+
+  test('metrics polling survives a peer that cannot report stats', () async {
+    await controller.connect('admin', 'secret');
+    (controller.peer as FakePeer).failStats = true;
+    expect(await controller.pollMetrics(), isNull);
+  });
+
+  test('state-channel errors are logged without failing the session', () async {
+    await controller.connect('admin', 'secret');
+    final logs = <String>[];
+    controller.onLog = logs.add;
+    (controller.events as FakeEvents).controller.addError(
+      const SocketException('state channel lost'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(logs.any((line) => line.contains('State channel error')), isTrue);
+    expect(controller.phase, isNot(SessionPhase.error));
+  });
+
+  test('a malformed offer fails the session', () async {
+    await controller.connect('admin', 'secret');
+    final janus = controller.janus as FakeJanus;
+    janus.controller.add(const JanusOffer({'type': 'offer'}));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(controller.phase, SessionPhase.error);
+    expect(controller.errorMessage, contains('Failed to answer offer'));
+  });
 }

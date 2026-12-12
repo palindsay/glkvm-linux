@@ -58,6 +58,10 @@ The dependency direction is one-way: `apps/glkvm` depends on `kvm_core`;
    open, the controller falls back to `/api/ws` JSON events.
 6. **Metrics**: `getStats()` is polled once per second and converted into
    `StreamMetrics` deltas (fps, bitrate, decode ms/frame, jitter, loss, RTT).
+7. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
+   `set_connected`), relative mouse (`/api/hid/set_params mouse_output`) and
+   audio mute (received audio track `enabled`) are driven from the session
+   controller and surfaced in the toolbar.
 
 `SessionController` owns this state machine and exposes a `SessionPhase` plus a
 log stream. It never touches widgets; the session page subscribes to it.
@@ -105,6 +109,8 @@ a regression in the UI pipeline is visible during a session.
   controller and widgets.
 - `apps/glkvm/integration_test/hid_channel_test.dart` runs on the real Linux
   engine and proves the negotiated datachannel carries binary frames.
+- `test/golden_test.dart` renders every screen with the test font and compares
+  against committed PNGs, so unintended layout changes fail CI.
 - `tool/verify.sh` is the gate; CI runs the same steps plus the integration test.
 
 ## Known gaps

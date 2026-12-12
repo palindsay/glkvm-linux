@@ -20,6 +20,9 @@ class MdnsService {
   final String host;
   final int port;
   final Map<String, String> txt;
+
+  @override
+  String toString() => 'MdnsService($serviceType, $host:$port)';
 }
 
 /// Parses a DNS-SD TXT record payload (`key=value` pairs, newline separated).
@@ -33,13 +36,41 @@ Map<String, String> parseTxtRecord(String text) {
   return entries;
 }
 
+/// Transport used by [MdnsBrowser].
+///
+/// The production implementation wraps `MDnsClient`; tests inject a fake so the
+/// browse logic (PTR -> SRV -> A -> TXT, timeouts, partial failures) is covered
+/// without multicast.
+abstract class MdnsTransport {
+  Future<void> start();
+
+  Future<List<ResourceRecord>> lookup(ResourceRecordQuery query);
+
+  void stop();
+}
+
+/// Real multicast transport.
+class MulticastMdnsTransport implements MdnsTransport {
+  final MDnsClient _client = MDnsClient();
+
+  @override
+  Future<void> start() => _client.start();
+
+  @override
+  Future<List<ResourceRecord>> lookup(ResourceRecordQuery query) =>
+      _client.lookup(query).toList();
+
+  @override
+  void stop() => _client.stop();
+}
+
 /// Browses Bonjour/mDNS for kvmd-style services.
 ///
 /// The device firmware ships Apple's `mdnsd` and answers for its hostname
 /// (`glkvm.local` by default). It may or may not register an HTTP service, so
 /// the browser looks for the generic `_http._tcp`/`_https._tcp` services plus
 /// vendor and upstream-PiKVM specific names, and resolves each SRV target to an
-/// address. Anything that resolves is then confirmed with [KvmdProbe] before it
+/// address. Anything that resolves is then confirmed with `KvmdProbe` before it
 /// is shown to the user.
 class MdnsBrowser {
   MdnsBrowser({
@@ -51,20 +82,24 @@ class MdnsBrowser {
     ],
     this.hostnames = const ['glkvm.local', 'pikvm.local'],
     this.timeout = const Duration(seconds: 4),
-  });
+    MdnsTransport Function()? transportFactory,
+  }) : _transportFactory = transportFactory ?? MulticastMdnsTransport.new;
 
   final List<String> serviceTypes;
   final List<String> hostnames;
   final Duration timeout;
+  final MdnsTransport Function() _transportFactory;
 
   /// Returns every service that resolved within [timeout]. Never throws: if
   /// multicast is unavailable (container, no route) the result is empty.
   Future<List<MdnsService>> browse() async {
-    final client = MDnsClient();
+    final transport = _transportFactory();
     final services = <MdnsService>[];
+    final seen = <String>{};
     try {
-      await client.start();
+      await transport.start();
     } on Exception {
+      transport.stop();
       return const [];
     }
     try {
@@ -73,24 +108,39 @@ class MdnsBrowser {
         final remaining = deadline.difference(DateTime.now());
         if (remaining <= Duration.zero) break;
         try {
-          final ptrs = await client
+          final ptrs = await transport
               .lookup(ResourceRecordQuery.serverPointer(type))
-              .toList()
               .timeout(remaining);
           for (final ptr in ptrs) {
-            final srv = await client
-                .lookup(ResourceRecordQuery.service(ptr.name))
-                .toList()
-                .timeout(const Duration(seconds: 2));
+            final afterPtr = deadline.difference(DateTime.now());
+            if (afterPtr <= Duration.zero) break;
+            // A PTR record names the service type and points at the instance
+            // in `domainName`; SRV/TXT are looked up by instance.
+            if (ptr is! PtrResourceRecord) continue;
+            final instance = ptr.domainName;
+            if (instance.isEmpty) continue;
+            final srv = await transport
+                .lookup(ResourceRecordQuery.service(instance))
+                .timeout(afterPtr);
             if (srv.isEmpty) continue;
-            final record = srv.first as SrvResourceRecord;
-            final address = await _addressFor(client, record.target);
+            final record = srv.first;
+            if (record is! SrvResourceRecord) continue;
+            final address = await _addressFor(
+              transport,
+              record.target,
+              timeout: _remaining(deadline, const Duration(seconds: 2)),
+            );
             if (address == null) continue;
-            final txt = await _txtFor(client, ptr.name);
+            final txt = await _txtFor(
+              transport,
+              instance,
+              timeout: _remaining(deadline, const Duration(seconds: 1)),
+            );
+            if (!seen.add('$address|${record.port}')) continue;
             services.add(
               MdnsService(
                 serviceType: type,
-                instance: ptr.name,
+                instance: instance,
                 host: address,
                 port: record.port,
                 txt: txt,
@@ -107,11 +157,12 @@ class MdnsBrowser {
         if (remaining <= Duration.zero) break;
         try {
           final address = await _addressFor(
-            client,
+            transport,
             hostname,
             timeout: remaining,
           );
           if (address == null) continue;
+          if (!seen.add('_host|$address')) continue;
           services.add(
             MdnsService(
               serviceType: '_host',
@@ -125,35 +176,45 @@ class MdnsBrowser {
         }
       }
     } finally {
-      client.stop();
+      transport.stop();
     }
     return services;
   }
 
+  static Duration _remaining(DateTime deadline, Duration cap) {
+    final left = deadline.difference(DateTime.now());
+    return left < cap ? left : cap;
+  }
+
   Future<String?> _addressFor(
-    MDnsClient client,
+    MdnsTransport transport,
     String host, {
     Duration timeout = const Duration(seconds: 2),
   }) async {
-    if (host.isEmpty) return null;
-    final records = await client
+    if (host.isEmpty || timeout <= Duration.zero) return null;
+    final records = await transport
         .lookup(ResourceRecordQuery.addressIPv4(host))
-        .toList()
         .timeout(timeout);
-    if (records.isEmpty) return null;
-    final address = records.first as IPAddressResourceRecord;
-    return address.address.address;
+    for (final record in records) {
+      if (record is IPAddressResourceRecord) return record.address.address;
+    }
+    return null;
   }
 
-  Future<Map<String, String>> _txtFor(MDnsClient client, String name) async {
+  Future<Map<String, String>> _txtFor(
+    MdnsTransport transport,
+    String name, {
+    Duration timeout = const Duration(seconds: 1),
+  }) async {
+    if (timeout <= Duration.zero) return const {};
     try {
-      final records = await client
+      final records = await transport
           .lookup(ResourceRecordQuery.text(name))
-          .toList()
-          .timeout(const Duration(seconds: 1));
-      if (records.isEmpty) return const {};
-      final txt = records.first as TxtResourceRecord;
-      return parseTxtRecord(txt.text);
+          .timeout(timeout);
+      for (final record in records) {
+        if (record is TxtResourceRecord) return parseTxtRecord(record.text);
+      }
+      return const {};
     } on Exception {
       return const {};
     }

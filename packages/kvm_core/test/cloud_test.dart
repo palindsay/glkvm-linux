@@ -45,6 +45,11 @@ class FakeCloud {
       ],
     },
   };
+  Map<String, dynamic> checkResponse = {
+    'code': 0,
+    'msg': 'ok',
+    'info': 'final-token',
+  };
   Map<String, dynamic> accessResponse = {
     'code': 0,
     'msg': 'ok',
@@ -76,6 +81,8 @@ class FakeCloud {
         payload = fake.loginResponse;
       } else if (request.uri.path.contains('/v4/device')) {
         payload = fake.devicesResponse;
+      } else if (request.uri.path.endsWith('/user/check')) {
+        payload = fake.checkResponse;
       } else if (request.uri.path.endsWith('/device/access')) {
         payload = fake.accessResponse;
       } else {
@@ -159,7 +166,7 @@ void main() {
     expect(client.token, isNull);
   });
 
-  test('two-factor accounts report code -2010', () async {
+  test('two-factor accounts surface a pending token and identity', () async {
     cloud.loginResponse = {
       'code': -2010,
       'msg': '{"email":"phil@example.com","username":"phil"}',
@@ -167,7 +174,78 @@ void main() {
     };
     await expectLater(
       client.login('phil@example.com', 'pw'),
-      throwsA(isA<GlCloudException>().having((e) => e.code, 'code', -2010)),
+      throwsA(
+        isA<CloudTwoFactorRequired>()
+            .having((e) => e.pendingToken, 'pendingToken', 'pending-token')
+            .having((e) => e.email, 'email', 'phil@example.com')
+            .having((e) => e.username, 'username', 'phil'),
+      ),
+    );
+  });
+
+  test('two-factor with a non-JSON msg still carries the token', () async {
+    cloud.loginResponse = {
+      'code': -2010,
+      'msg': 'verify required',
+      'info': 'pending-token',
+    };
+    await expectLater(
+      client.login('phil@example.com', 'pw'),
+      throwsA(
+        isA<CloudTwoFactorRequired>()
+            .having((e) => e.pendingToken, 'pendingToken', 'pending-token')
+            .having((e) => e.email, 'email', isNull),
+      ),
+    );
+  });
+
+  test('verifyTwoFactor posts the check body and stores the token', () async {
+    cloud.checkResponse = {'code': 0, 'msg': 'ok', 'info': 'final-token'};
+    final token = await client.verifyTwoFactor(
+      pendingToken: 'pending-token',
+      code: '123456',
+      email: 'phil@example.com',
+      username: 'phil',
+    );
+    expect(token, 'final-token');
+    expect(client.token, 'final-token');
+    final request = cloud.requests.last;
+    expect(request.path, '/cloud-basic/cloud/v2/user/check');
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    expect(body['token'], 'pending-token');
+    expect(body['code'], '123456');
+    expect(body['email'], 'phil@example.com');
+    expect(body['phone'], '');
+    expect(body['flag'], isTrue);
+    expect(body['loginDevice'], 'app');
+    expect((body['deviceInfo'] as Map)['name'], isNotEmpty);
+  });
+
+  test(
+    'verifyTwoFactor rejects a non-six-digit code without a request',
+    () async {
+      final before = cloud.requests.length;
+      await expectLater(
+        client.verifyTwoFactor(
+          pendingToken: 'pending-token',
+          code: '12',
+          email: 'phil@example.com',
+        ),
+        throwsA(isA<GlCloudException>()),
+      );
+      expect(cloud.requests.length, before);
+    },
+  );
+
+  test('verifyTwoFactor fails when no token is returned', () async {
+    cloud.checkResponse = {'code': 0, 'msg': 'ok', 'info': {}};
+    await expectLater(
+      client.verifyTwoFactor(
+        pendingToken: 'pending-token',
+        code: '123456',
+        email: 'phil@example.com',
+      ),
+      throwsA(isA<GlCloudException>()),
     );
   });
 

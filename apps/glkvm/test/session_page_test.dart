@@ -248,4 +248,61 @@ void main() {
     expect(retryClient.calls, contains('login:admin'));
     expect(retry.phase, isNot(SessionPhase.error));
   });
+
+  testWidgets('mute, mouse mode and virtual media controls work', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final client = FakeClient();
+    final peer = FakePeer();
+    final controller = SessionController(
+      client: client,
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: peer,
+    );
+    await controller.connect('admin', 'secret');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SessionPage(
+          baseUri: Uri.parse('https://device.local'),
+          user: 'admin',
+          password: 'secret',
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('mute-button')));
+    await tester.pump();
+    expect(controller.audioMuted, isTrue);
+    expect(peer.audioMuted, isTrue);
+
+    await tester.tap(find.byKey(const Key('mouse-mode-button')));
+    await tester.pump();
+    expect(controller.relativeMouse, isTrue);
+    expect(client.calls, contains('hid:{mouse_output: usb_rel}'));
+
+    await tester.tap(find.byKey(const Key('msd-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Virtual media'), findsOneWidget);
+    expect(find.text('debian.iso'), findsOneWidget);
+    expect(find.text('Attached: debian.iso'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('msd-detach')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(client.calls, contains('msdConnected:false'));
+
+    await tester.tap(find.byKey(const Key('msd-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Virtual media'), findsNothing);
+  });
 }

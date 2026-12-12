@@ -89,6 +89,26 @@ class GlCloudException implements Exception {
   String toString() => 'GlCloudException($code): $message';
 }
 
+/// The account requires a second factor: the password was accepted, but the
+/// cloud needs a six-digit code from `/cloud-basic/cloud/v2/user/check`.
+///
+/// Recovered from the vendor renderer (`usegoogle.js:43446-43479`): code `-2010`
+/// carries the pending token in `info` and `{username,email}` JSON in `msg`.
+class CloudTwoFactorRequired implements Exception {
+  const CloudTwoFactorRequired({
+    required this.pendingToken,
+    this.email,
+    this.username,
+  });
+
+  final String pendingToken;
+  final String? email;
+  final String? username;
+
+  @override
+  String toString() => 'CloudTwoFactorRequired($username, $email)';
+}
+
 class GlCloudClient {
   GlCloudClient({
     Uri? baseUri,
@@ -121,13 +141,9 @@ class GlCloudClient {
     return client;
   }
 
-  /// Logs in with the GL account. The password is RSA-encrypted with the key
-  /// embedded in the vendor client, and the body is multipart form data with
-  /// `name`, `password`, `loginType` and `deviceId` fields.
-  ///
-  /// Returns the account token. Two-factor accounts fail with code `-2010`; the
-  /// caller then needs `/cloud-basic/cloud/v2/user/check`, which this client
-  /// does not implement yet.
+  /// Returns the account token. Two-factor accounts throw
+  /// [CloudTwoFactorRequired] carrying a pending token; finish with
+  /// [verifyTwoFactor].
   Future<String> login(String name, String password) async {
     final key = RsaPublicKey.fromSubjectPublicKeyInfo(glKvmCloudPublicKey);
     final encrypted = key.encryptToBase64(password, random: _random);
@@ -148,10 +164,77 @@ class GlCloudClient {
       ),
       authenticated: false,
     );
-    final info = _ok(json);
+    dynamic info;
+    try {
+      info = _ok(json);
+    } on GlCloudException catch (error) {
+      if (error.code == -2010) {
+        final pending = json['info'];
+        final message = json['msg'];
+        String? email;
+        String? username;
+        if (message is String) {
+          try {
+            final decoded = jsonDecode(message);
+            if (decoded is Map) {
+              email = decoded['email'] as String?;
+              username = decoded['username'] as String?;
+            }
+          } on FormatException {
+            // The vendor only sends JSON here; tolerate anything else.
+          }
+        }
+        throw CloudTwoFactorRequired(
+          pendingToken: pending is String ? pending : '',
+          email: email,
+          username: username,
+        );
+      }
+      rethrow;
+    }
     final value = info is String ? info : (info is Map ? info['token'] : null);
     if (value is! String || value.isEmpty) {
       throw GlCloudException('Login succeeded but no token was returned');
+    }
+    token = value;
+    return value;
+  }
+
+  /// Completes a two-factor login started by [login].
+  ///
+  /// `POST /cloud-basic/cloud/v2/user/check` with the pending token, the
+  /// six-digit code, `deviceInfo.name` (the host name, as the vendor does),
+  /// `email`, `phone`, `flag` and `loginDevice: "app"`. Returns the account
+  /// token.
+  Future<String> verifyTwoFactor({
+    required String pendingToken,
+    required String code,
+    required String email,
+    String? username,
+  }) async {
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      throw GlCloudException('Two-factor code must be six digits');
+    }
+    final body = jsonEncode({
+      'token': pendingToken,
+      'code': code,
+      'deviceInfo': {'name': Platform.localHostname},
+      'email': email,
+      'phone': '',
+      'flag': true,
+      'loginDevice': 'app',
+    });
+    final json = await _request(
+      'POST',
+      '/cloud-basic/cloud/v2/user/check',
+      body: utf8.encode(body),
+      contentType: ContentType.json,
+      authenticated: false,
+    );
+    final info = _ok(json);
+    final value = info is String ? info : (info is Map ? info['token'] : null);
+    if (value is! String || value.isEmpty) {
+      throw GlCloudException('Two-factor check returned no token');
     }
     token = value;
     return value;

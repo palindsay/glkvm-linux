@@ -3,7 +3,37 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog, and the project adheres to Semantic Versioning.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-12
+
+### Added
+
+- GL-account two-factor sign-in: the `-2010` challenge is surfaced, the code is
+  verified through `/cloud-basic/cloud/v2/user/check`, and the real token is
+  stored (`docs/CLOUD_API.md` §3.3).
+- Virtual media panel: lists stored images, mounts one to the target, detaches
+  it (`/api/msd`, `/api/msd/set_params`, `/api/msd/set_connected`).
+- Remote audio mute and absolute/relative mouse mode controls in the session
+  toolbar.
+- Visual-regression (golden) tests for the connect, discovery, session,
+  virtual-media, two-factor and device-list screens.
+- TLS probe tests with a self-signed fixture; mDNS browse tests through an
+  injectable transport.
+- `docs/QUICKSTART.md` and `make goldens`.
+
+### Fixed
+
+- mDNS SRV/TXT lookups used the service name instead of the PTR instance name,
+  so a real responder's records were never resolved.
+- Pointer input was dropped when the video surface did not hit-test (no signal
+  or a black frame); the surface now uses an opaque hit-test behavior.
+- Injected session controllers did not feed the diagnostics log panel.
+
+### Changed
+
+- Test coverage: kernel 96.7% (115 tests), app 86.8% (108 tests, 8 goldens).
+  The libwebrtc adapter is covered by the integration test, not unit tests.
+
+## [1.0.0] - 2026-12-12
 
 ## [1.0.0] - 2026-12-12
 

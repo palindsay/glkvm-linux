@@ -137,6 +137,9 @@ class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
               if (widget.interactive) _hover(event.localPosition);
             },
             child: Listener(
+              // The surface must receive events even when the video texture
+              // itself does not hit-test (no signal, black frame).
+              behavior: HitTestBehavior.opaque,
               onPointerDown: (event) {
                 FocusScope.of(context).requestFocus(_focus);
                 if (!widget.interactive) return;

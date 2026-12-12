@@ -89,6 +89,31 @@ class FakeKvmdServer {
         } else {
           request.response.write(jsonEncode(info));
         }
+      } else if (path == '/api/msd') {
+        request.response.write(
+          jsonEncode({
+            'ok': true,
+            'result': {
+              'enabled': true,
+              'online': true,
+              'busy': false,
+              'storage': {
+                'images': {
+                  'debian.iso': {'size': 1073741824, 'complete': true},
+                  'tools.img': {'size': 52428800, 'complete': false},
+                },
+                'parts': [],
+                'free': 4294967296,
+              },
+              'drive': {
+                'image': 'debian.iso',
+                'cdrom': true,
+                'rw': false,
+                'connected': true,
+              },
+            },
+          }),
+        );
       } else if (path == '/api/streamer/snapshot') {
         request.response.headers.contentType = ContentType('image', 'jpeg');
         request.response.add([0xff, 0xd8, 0xff, 0xe0]);

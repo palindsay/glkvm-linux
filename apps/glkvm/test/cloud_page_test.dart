@@ -121,4 +121,198 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.calls, isNot(contains(startsWith('remoteUrl'))));
   });
+
+  testWidgets('two-factor accounts are asked for a code', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final client = FakeCloudClient(
+      devicesToReturn: [_device()],
+      requiresTwoFactor: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudPage(client: client, initialEmail: 'phil@example.com'),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('cloud-password-field')),
+      'hunter2',
+    );
+    await tester.tap(find.byKey(const Key('cloud-login-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Two-factor code'), findsOneWidget);
+    expect(find.textContaining('phil@example.com'), findsWidgets);
+    expect(find.byKey(const Key('cloud-2fa-submit')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('cloud-2fa-field')), '123456');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('cloud-2fa-submit')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(client.lastTwoFactorCode, '123456');
+    expect(client.calls, contains('verifyTwoFactor:123456'));
+    expect(find.text('Office PC'), findsOneWidget);
+  });
+
+  testWidgets('cancelling the two-factor prompt reports it', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final client = FakeCloudClient(
+      devicesToReturn: [_device()],
+      requiresTwoFactor: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudPage(client: client, initialEmail: 'phil@example.com'),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('cloud-password-field')),
+      'hunter2',
+    );
+    await tester.tap(find.byKey(const Key('cloud-login-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.textContaining('cancelled'), findsOneWidget);
+    expect(client.calls, isNot(contains('verifyTwoFactor:123456')));
+  });
+
+  testWidgets('a relay failure is reported and keeps the list', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final client = FakeCloudClient(devicesToReturn: [_device()])
+      ..relayError = 'device offline';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudPage(client: client, initialEmail: 'phil@example.com'),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('cloud-password-field')),
+      'hunter2',
+    );
+    await tester.tap(find.byKey(const Key('cloud-login-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Office PC'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.textContaining('device offline'), findsWidgets);
+    expect(find.text('Office PC'), findsOneWidget);
+  });
+
+  testWidgets('cancelling the device password dialog opens nothing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final client = FakeCloudClient(devicesToReturn: [_device()]);
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudPage(
+          client: client,
+          initialEmail: 'phil@example.com',
+          onOpen: (context, baseUri, user, password) => opened++,
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('cloud-password-field')),
+      'hunter2',
+    );
+    await tester.tap(find.byKey(const Key('cloud-login-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Office PC'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(opened, 0);
+  });
+
+  testWidgets('a device without mac/ddns is rejected', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final client = FakeCloudClient(
+      devicesToReturn: [
+        CloudDevice.fromJson(const {'name': 'Broken', 'online': true}),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudPage(client: client, initialEmail: 'phil@example.com'),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('cloud-password-field')),
+      'hunter2',
+    );
+    await tester.tap(find.byKey(const Key('cloud-login-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Broken'));
+    await tester.pump();
+    expect(find.textContaining('missing mac/ddns'), findsWidgets);
+  });
+
+  testWidgets('the device password dialog passes the typed password', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final client = FakeCloudClient(devicesToReturn: [_device()]);
+    String? openedPassword;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudPage(
+          client: client,
+          initialEmail: 'phil@example.com',
+          onOpen: (context, baseUri, user, password) {
+            openedPassword = password;
+          },
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('cloud-password-field')),
+      'hunter2',
+    );
+    await tester.tap(find.byKey(const Key('cloud-login-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Office PC'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Device password'),
+      'device-secret',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Connect'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(openedPassword, 'device-secret');
+  });
 }

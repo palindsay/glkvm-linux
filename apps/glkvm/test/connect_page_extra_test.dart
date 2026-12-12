@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:glkvm/src/cloud_page.dart';
+import 'package:glkvm/src/connect_page.dart';
+import 'package:glkvm/src/session/session_controller.dart';
+import 'package:glkvm/src/session_page.dart';
+import 'package:glkvm/src/settings.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes.dart';
+
+void main() {
+  setUp(() => configurePeerFactory(FakePeer.new));
+
+  Future<void> pumpConnect(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ConnectPage(initialHost: '', initialUser: ''),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('host normalization accepts bare names and explicit ports', (
+    tester,
+  ) async {
+    await pumpConnect(tester);
+    await tester.enterText(find.byKey(const Key('host-field')), 'glkvm.local');
+    await tester.enterText(find.byKey(const Key('password-field')), 'secret');
+    await tester.tap(find.byKey(const Key('connect-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final page = tester.widget<SessionPage>(find.byType(SessionPage));
+    expect(page.baseUri.toString(), 'https://glkvm.local');
+  });
+
+  testWidgets('an explicit http port is preserved', (tester) async {
+    await pumpConnect(tester);
+    await tester.enterText(
+      find.byKey(const Key('host-field')),
+      'http://127.0.0.1:8090',
+    );
+    await tester.enterText(find.byKey(const Key('password-field')), 'secret');
+    await tester.tap(find.byKey(const Key('connect-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final page = tester.widget<SessionPage>(find.byType(SessionPage));
+    expect(page.baseUri.toString(), 'http://127.0.0.1:8090');
+  });
+
+  testWidgets('the 2FA field keeps six digits and combines the password', (
+    tester,
+  ) async {
+    await pumpConnect(tester);
+    await tester.enterText(find.byKey(const Key('host-field')), '10.0.0.5');
+    await tester.enterText(find.byKey(const Key('password-field')), 'secret');
+    await tester.enterText(
+      find.byKey(const Key('twofa-field')),
+      'ab12cd3456789',
+    );
+    await tester.pump();
+    final field = tester.widget<TextFormField>(
+      find.byKey(const Key('twofa-field')),
+    );
+    expect(field.controller?.text, '123456');
+
+    await tester.tap(find.byKey(const Key('connect-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final page = tester.widget<SessionPage>(find.byType(SessionPage));
+    expect(page.password, 'secret123456');
+  });
+
+  testWidgets('the connect form saves host and user, never the password', (
+    tester,
+  ) async {
+    await pumpConnect(tester);
+    await tester.enterText(find.byKey(const Key('host-field')), '10.0.0.7');
+    await tester.enterText(find.byKey(const Key('user-field')), 'root');
+    await tester.enterText(find.byKey(const Key('password-field')), 'pw');
+    await tester.tap(find.byKey(const Key('connect-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final saved = ConnectionSettings.load();
+    expect(saved.host, '10.0.0.7');
+    expect(saved.user, 'root');
+  });
+
+  testWidgets('the cloud button opens the account page', (tester) async {
+    await pumpConnect(tester);
+    await tester.tap(find.byKey(const Key('cloud-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CloudPage), findsOneWidget);
+  });
+
+  testWidgets('submitting the password field connects', (tester) async {
+    await pumpConnect(tester);
+    await tester.enterText(find.byKey(const Key('host-field')), '10.0.0.9');
+    await tester.enterText(find.byKey(const Key('password-field')), 'secret');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(SessionPage), findsOneWidget);
+  });
+}

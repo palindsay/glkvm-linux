@@ -13,6 +13,32 @@ import 'video_peer.dart';
 /// `createOffer`: it applies the remote offer, produces the answer, and lets
 /// libwebrtc handle ICE/DTLS/SRTP. The HID channel is pre-negotiated on SCTP
 /// stream id 1, matching the firmware client and the `gl-pion` relay.
+/// Maps a local ICE candidate to the JSON shape Janus expects.
+///
+/// Returns null for end-of-candidates, which Janus must not receive as a
+/// trickle entry.
+Map<String, dynamic>? iceCandidatePayload(RTCIceCandidate candidate) {
+  if (candidate.candidate == null) return null;
+  return {
+    'candidate': candidate.candidate,
+    'sdpMid': candidate.sdpMid,
+    'sdpMLineIndex': candidate.sdpMLineIndex,
+  };
+}
+
+/// Converts `getStats()` reports into plain maps for the metrics tracker.
+List<Map<String, dynamic>> statsReportPayloads(Iterable<StatsReport> reports) {
+  return [
+    for (final report in reports)
+      {
+        'id': report.id,
+        'type': report.type,
+        'timestamp': report.timestamp,
+        'values': report.values,
+      },
+  ];
+}
+
 class WebRtcVideoPeer implements VideoPeer {
   final RTCVideoRenderer renderer = RTCVideoRenderer();
   RTCPeerConnection? _pc;
@@ -29,16 +55,7 @@ class WebRtcVideoPeer implements VideoPeer {
   Future<List<Map<String, dynamic>>> stats() async {
     final pc = _pc;
     if (pc == null) return const [];
-    final reports = await pc.getStats();
-    return [
-      for (final report in reports)
-        {
-          'id': report.id,
-          'type': report.type,
-          'timestamp': report.timestamp,
-          'values': report.values,
-        },
-    ];
+    return statsReportPayloads(await pc.getStats());
   }
 
   @override
@@ -53,12 +70,10 @@ class WebRtcVideoPeer implements VideoPeer {
     pc.onIceCandidate = (candidate) {
       if (_disposed) return;
       final cb = _localCandidate;
-      if (cb == null || candidate.candidate == null) return;
-      cb({
-        'candidate': candidate.candidate,
-        'sdpMid': candidate.sdpMid,
-        'sdpMLineIndex': candidate.sdpMLineIndex,
-      });
+      if (cb == null) return;
+      final payload = iceCandidatePayload(candidate);
+      if (payload == null) return;
+      cb(payload);
     };
     pc.onTrack = (event) {
       if (_disposed || event.streams.isEmpty) return;
@@ -129,6 +144,18 @@ class WebRtcVideoPeer implements VideoPeer {
       final open = state == RTCDataChannelState.RTCDataChannelOpen;
       onState(open);
     };
+  }
+
+  @override
+  Future<void> setAudioMuted(bool muted) async {
+    final pc = _pc;
+    if (pc == null) return;
+    for (final receiver in await pc.getReceivers()) {
+      final track = receiver.track;
+      if (track != null && track.kind == 'audio') {
+        track.enabled = !muted;
+      }
+    }
   }
 
   @override

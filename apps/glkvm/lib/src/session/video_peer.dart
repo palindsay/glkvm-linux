@@ -29,6 +29,12 @@ abstract class VideoPeer {
     required void Function(bool open) onState,
   });
 
+  /// Enables or disables playback of the remote machine's audio.
+  ///
+  /// Implementations flip the `enabled` flag on received audio tracks; the
+  /// gateway keeps sending, so unmuting does not need a new negotiation.
+  Future<void> setAudioMuted(bool muted);
+
   /// Whether the HID data channel is currently open.
   bool get hidChannelOpen;
 

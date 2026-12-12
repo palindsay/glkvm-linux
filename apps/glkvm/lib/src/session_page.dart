@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'connect_page.dart';
@@ -68,6 +69,7 @@ class _SessionPageState extends State<SessionPage> {
   void initState() {
     super.initState();
     _controller = widget.controller ?? _build();
+    _controller.onLog = _addLog;
     _controller.addListener(_onControllerChanged);
     if (widget.controller == null) {
       _controller.connect(widget.user, widget.password);
@@ -180,78 +182,116 @@ class _SessionPageState extends State<SessionPage> {
       height: 48,
       color: const Color(0xFF1B1D21),
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Disconnect',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              info?.model == null
-                  ? widget.baseUri.host
-                  : '${info!.model} · ${widget.baseUri.host}',
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Disconnect',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.of(context).maybePop(),
             ),
-          ),
-          const Spacer(),
-          _toolbarButton(
-            'Power on',
-            Icons.power_settings_new,
-            () => _controller.atxPower('on'),
-          ),
-          _toolbarButton(
-            'Power off',
-            Icons.power_off,
-            () => _controller.atxPower('off'),
-          ),
-          _toolbarButton(
-            'Reset',
-            Icons.restart_alt,
-            () => _controller.atxClick('reset'),
-          ),
-          const SizedBox(width: 8),
-          DropdownButton<int>(
-            value: _controller.videoFormat,
-            underline: const SizedBox.shrink(),
-            items: const [
-              DropdownMenuItem(value: 0, child: Text('H.264')),
-              DropdownMenuItem(value: 1, child: Text('H.265')),
-            ],
-            onChanged: (value) {
-              if (value != null) _controller.setVideoFormat(value);
-            },
-          ),
-          _toolbarButton(
-            'Refresh keyframe',
-            Icons.refresh,
-            () => _controller.requestKeyframe(),
-          ),
-          _toolbarButton('Screenshot', Icons.photo_camera, _screenshot),
-          _toolbarButton(
-            _immersive ? 'Exit immersive' : 'Immersive',
-            _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
-            () => setState(() => _immersive = !_immersive),
-          ),
-          _toolbarButton(
-            'Logs',
-            Icons.terminal,
-            () => setState(() => _showLog = !_showLog),
-          ),
-        ],
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: Text(
+                info?.model == null
+                    ? widget.baseUri.host
+                    : '${info!.model} · ${widget.baseUri.host}',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 16),
+            _toolbarButton(
+              'Power on',
+              Icons.power_settings_new,
+              () => _controller.atxPower('on'),
+            ),
+            _toolbarButton(
+              'Power off',
+              Icons.power_off,
+              () => _controller.atxPower('off'),
+            ),
+            _toolbarButton(
+              'Reset',
+              Icons.restart_alt,
+              () => _controller.atxClick('reset'),
+            ),
+            const SizedBox(width: 8),
+            DropdownButton<int>(
+              value: _controller.videoFormat,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: 0, child: Text('H.264')),
+                DropdownMenuItem(value: 1, child: Text('H.265')),
+              ],
+              onChanged: (value) {
+                if (value != null) _controller.setVideoFormat(value);
+              },
+            ),
+            _toolbarButton(
+              'Refresh keyframe',
+              Icons.refresh,
+              () => _controller.requestKeyframe(),
+            ),
+            _toolbarButton('Screenshot', Icons.photo_camera, _screenshot),
+            _toolbarButton(
+              _immersive ? 'Exit immersive' : 'Immersive',
+              _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
+              () => setState(() => _immersive = !_immersive),
+            ),
+            _toolbarButton(
+              _controller.audioMuted ? 'Unmute audio' : 'Mute audio',
+              _controller.audioMuted ? Icons.volume_off : Icons.volume_up,
+              () => _controller.setAudioMuted(!_controller.audioMuted),
+              key: const Key('mute-button'),
+            ),
+            _toolbarButton(
+              _controller.relativeMouse
+                  ? 'Absolute mouse'
+                  : 'Relative mouse (games)',
+              _controller.relativeMouse ? Icons.mouse : Icons.mouse_outlined,
+              () => _controller.setRelativeMouse(!_controller.relativeMouse),
+              key: const Key('mouse-mode-button'),
+            ),
+            _toolbarButton(
+              'Virtual media',
+              Icons.album,
+              _openMsd,
+              key: const Key('msd-button'),
+            ),
+            _toolbarButton(
+              'Logs',
+              Icons.terminal,
+              () => setState(() => _showLog = !_showLog),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _toolbarButton(String tooltip, IconData icon, VoidCallback onTap) {
+  Widget _toolbarButton(
+    String tooltip,
+    IconData icon,
+    VoidCallback onTap, {
+    Key? key,
+  }) {
     return IconButton(
+      key: key,
       tooltip: tooltip,
       icon: Icon(icon, size: 20),
       onPressed: onTap,
     );
+  }
+
+  Future<void> _openMsd() async {
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => _MsdDialog(controller: _controller),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _screenshot() async {
@@ -444,6 +484,125 @@ class _SessionPageState extends State<SessionPage> {
           if (!_immersive) _statusBar(),
         ],
       ),
+    );
+  }
+}
+
+/// Virtual-media panel: lists stored images on the device and lets the user
+/// present one to the target or detach it.
+class _MsdDialog extends StatefulWidget {
+  const _MsdDialog({required this.controller});
+
+  final SessionController controller;
+
+  @override
+  State<_MsdDialog> createState() => _MsdDialogState();
+}
+
+class _MsdDialogState extends State<_MsdDialog> {
+  MsdState? _state;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final state = await widget.controller.refreshMsd();
+    if (!mounted) return;
+    setState(() {
+      _state = state;
+      _loading = false;
+      if (state == null) {
+        _error = 'Virtual media is not available on this device';
+      }
+    });
+  }
+
+  Future<void> _mount(String image) async {
+    await widget.controller.mountMsd(image);
+    await _load();
+  }
+
+  Future<void> _unmount() async {
+    await widget.controller.unmountMsd();
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _state;
+    return AlertDialog(
+      title: const Text('Virtual media'),
+      content: SizedBox(
+        width: 420,
+        height: 320,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+            ? Center(child: Text(_error!))
+            : state == null
+            ? const Center(child: Text('No state'))
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    state.connected == true
+                        ? 'Attached: ${state.image ?? 'none'}'
+                        : 'Not attached',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  if (state.connected == true)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('msd-detach'),
+                        onPressed: _unmount,
+                        icon: const Icon(Icons.eject),
+                        label: const Text('Detach'),
+                      ),
+                    ),
+                  const Divider(),
+                  Expanded(
+                    child: state.images.isEmpty
+                        ? const Center(child: Text('No images on the device'))
+                        : ListView.builder(
+                            itemCount: state.images.length,
+                            itemBuilder: (context, index) {
+                              final image = state.images[index];
+                              return ListTile(
+                                key: Key('msd-image-$image'),
+                                dense: true,
+                                leading: const Icon(Icons.insert_drive_file),
+                                title: Text(image),
+                                trailing: image == state.image
+                                    ? const Icon(Icons.check)
+                                    : TextButton(
+                                        onPressed: () => _mount(image),
+                                        child: const Text('Mount'),
+                                      ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('msd-close'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Close'),
+        ),
+      ],
     );
   }
 }

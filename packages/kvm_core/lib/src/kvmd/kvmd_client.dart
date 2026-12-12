@@ -121,6 +121,37 @@ class KvmdClient {
     );
   }
 
+  /// `/api/msd` - virtual media state: enabled/online flags, stored images,
+  /// current drive and free space.
+  Future<MsdState> getMsdState() async {
+    final json = await _request('GET', '/api/msd');
+    return MsdState.fromJson(_unwrap(json));
+  }
+
+  /// `/api/msd/set_params` - select an image and its presentation.
+  Future<void> setMsdParams({String? image, bool? cdrom, bool? rw}) async {
+    final query = <String, String>{
+      if (image != null) 'image': image,
+      if (cdrom != null) 'cdrom': cdrom ? '1' : '0',
+      if (rw != null) 'rw': rw ? '1' : '0',
+    };
+    await _request('POST', '/api/msd/set_params', query: query);
+  }
+
+  /// `/api/msd/set_enabled?enabled=0|1`.
+  Future<void> setMsdEnabled(bool enabled) async {
+    await _request(
+      'POST',
+      '/api/msd/set_enabled',
+      query: {'enabled': enabled ? '1' : '0'},
+    );
+  }
+
+  /// `/api/msd/remove?image=<name>`.
+  Future<void> msdRemove(String image) async {
+    await _request('POST', '/api/msd/remove', query: {'image': image});
+  }
+
   /// `/api/msd/write_remote?url=<url>` - attach a remote image by URL.
   Future<void> msdWriteRemote(String url) async {
     await _request('POST', '/api/msd/write_remote', query: {'url': url});

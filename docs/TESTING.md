@@ -1,114 +1,112 @@
-# Testing
+# Testing and verification
 
-## Measured coverage (kernel)
+What is tested, how, and what was actually run on this host. Numbers measured
+2026-12-12 with Flutter 3.50.2 / Dart 3.14.2 on Linux x86_64.
 
-`dart test --coverage=coverage` + `coverage:format_coverage`, parsed from
-`lcov.info`:
+## Gate
 
-| file | line coverage |
+```bash
+make verify
+```
+
+runs the format gate, both analyzers, kernel tests with coverage, app tests
+(including the visual-regression goldens), the discovery smoke test, the WebRTC
+datachannel integration test, the release build and a headless launch
+screenshot. CI runs the same steps on every push to `main`.
+
+## Kernel coverage (96.7%, 896/927 lines)
+
+| file | coverage |
 |---|---|
 | `hid/hid_codec.dart` | 100% |
 | `hid/keymap.dart` | 100% |
-| `kvmd/kvmd_client.dart` | 96.0% |
-| `cloud/rsa.dart` | 92.2% |
-| `janus/janus_signaling.dart` | 91.8% |
-| `model/kvmd_models.dart` | 91.4% |
-| `kvmd/kvmd_events.dart` | 89.8% |
-| `cloud/gl_cloud.dart` | 88.7% |
-| `discovery/discovery.dart` | 95.3% |
+| `kvmd/kvmd_client.dart` | 100% |
+| `cloud/rsa.dart` | 98.7% |
+| `model/kvmd_models.dart` | 98.8% |
+| `discovery/mdns.dart` | 98.6% |
+| `cloud/gl_cloud.dart` | 96.1% |
+| `kvmd/kvmd_events.dart` | 94.9% |
 | `discovery/probe.dart` | 94.5% |
-| `discovery/subnet.dart` | 74.4% |
-| `discovery/mdns.dart` | 42.1% |
-| **total** | **88.6% (748/844)** |
+| `discovery/discovery.dart` | 95.3% |
+| `janus/janus_signaling.dart` | 93.9% |
+| `discovery/subnet.dart` | 90.2% |
+| **total** | **96.7%** |
 
-## Kernel tests (78)
+The remainder is `toString()` helpers, timeout branches that need a silent
+network, and four lines of `NetworkInterface.list` in `localSubnets` (the only
+dart:io call the tests cannot fake).
 
-Socket-level, against real local `HttpServer`/`WebSocket` servers rather than
-mocks, so the HTTP and WebSocket code paths actually execute:
+## Kernel tests (115)
 
-- `hid_codec_test.dart` - every frame opcode, signed 16-bit encoding, clamping,
-  normalized-to-absolute mapping, JSON fallback payloads, non-ASCII rejection.
-- `keymap_test.dart` - USB HID usage mapping including Flutter-style usages that
-  carry the HID page (`0x00070004`), foreign-page rejection, reverse lookup.
-- `kvmd_client_test.dart` - login form encoding, token propagation (cookie,
-  header, query), error unwrapping, malformed responses, ATX/MSD/streamer/HID
-  parameter queries, snapshot bytes, ws/janus URL derivation for http and https.
-- `kvmd_events_test.dart` - event decoding, heartbeat, HID fallback helpers,
-  malformed frame handling.
-- `janus_signaling_test.dart` - create/attach handshake, watch parameters,
-  offer/answer, plugin status events, error paths, trickle, keepalive, stop,
-  destroy.
-- `rsa_test.dart` - DER SubjectPublicKeyInfo parsing of the vendor key (512-bit
-  modulus, e=65537), PKCS#1 v1.5 padding verified by decrypting with a test
-  keypair, randomized padding, length limits, base64 output shape.
-- `discovery_test.dart` - subnet parsing/masking/host enumeration, probe accept
-  and reject shapes (wrong body, 404, connection refused), scanner progress and
-  host cap, discovery without mDNS.
-- `discovery_merge_test.dart` - TXT record parsing, mDNS results merged with scan
-  results, non-kvmd mDNS candidates dropped, deduplication across paths.
-- `cloud_test.dart` - multipart login with an RSA-encrypted password, error
-  envelopes (-2001, -2010), token header on authenticated calls, device list
-  parsing across envelope shapes, relay URL resolution, missing URL, non-JSON
-  responses.
+Socket-level against real local servers, not mocked HTTP stacks:
 
-## App tests (52)
+- HID framing and key mapping: every opcode, signed 16-bit encoding, clamping,
+  normalized-to-absolute mapping, JSON fallback, USB HID page masking.
+- kvmd client: login form encoding, token propagation, error envelopes, ATX,
+  MSD state/params/enable/remove, streamer and HID params, snapshot bytes and
+  failures, ws/janus URL derivation for http and https.
+- Event channel: decoding, heartbeat, malformed frames, socket-close error path.
+- Janus: create/attach, watch params, offer/answer, plugin and gateway errors,
+  hangup/detached, invalid JSON, trickle, keepalive, stop, destroy, socket close.
+- Cloud: multipart login with RSA-encrypted password, `-2010` two-factor
+  challenge with pending token and identity, `/user/check` verification (body
+  and token), non-six-digit rejection, device list envelopes, relay URL.
+- RSA: DER parsing of the vendor key, PKCS#1 v1.5 padding verified by
+  decrypting, malformed DER rejection, empty message.
+- Discovery: subnet parsing and host enumeration, probe accept/reject shapes
+  over HTTP and TLS (self-signed certificate fixture, verification-on rejection),
+  scanner progress and host cap, mDNS browse through a fake transport (PTR -> SRV
+  -> A -> TXT, missing records, duplicate services, lookup failures), merge and
+  deduplication between mDNS and scan.
 
-- `session_controller_test.dart` - orchestration against injected fakes: auth,
-  info, state channel, Janus start/watch, offer answer, candidate trickle, HID
-  routing (data channel vs ws), device state models, ATX and format switching,
-  error phases, keyframe throttling, screenshot writing, teardown.
-- `session_page_test.dart` - the page renders at two viewport sizes without
-  overflow, and a simulated physical key press reaches the controller as
-  `KeyA` down/up.
-- `cloud_page_test.dart` - account login lists devices, selecting an online
-  device resolves the relay URL and asks for the device password before opening
-  a session; login errors render; offline devices are not selectable.
-- `video_rect_test.dart` - letterbox and pillarbox geometry, corner mapping,
-  clamping inside bars, degenerate inputs.
-- `stream_metrics_test.dart` - rate derivation from cumulative `getStats()`
-  counters, decode time, loss/drop flags, missing-report handling, diagnostics
-  formatting, EMA smoothing.
-- `pointer_coalescer_test.dart` - burst collapsing, per-interval flush cap,
-  immediate flush on click, dispose dropping pending state (fake clock).
-- `autoconnect_test.dart` - `GLKVM_AUTOCONNECT` parsing: scheme, port, colon in
-  password, malformed inputs.
-- `widget_test.dart` - connect form fields (host/user/password/2FA), host
-  validation, digit-only 2FA formatting capped at six, `combinePassword`.
-- `discovery_page_test.dart` - device list rendering with model/firmware/latency,
-  selection returns the device, empty and error states, and the connect page
-  prefilling the address from a discovered device.
+## App tests (108, including 8 visual-regression goldens)
+
+- Session controller: auth, info, state channel, Janus start/watch, offer
+  answer, candidates, HID routing, device state events, ATX and format changes,
+  audio mute, relative mouse, virtual-media refresh/mount/detach, error phases,
+  keyframe throttling, metrics polling (including a failing peer), screenshot
+  writing, teardown.
+- Session page: toolbar and status at multiple sizes, held-key release, mute,
+  mouse mode, virtual-media dialog (mount/detach/close), log panel, screenshot,
+  reconnect, error rendering.
+- Input surface: pointer down/up/scroll, key press/release, release on focus
+  loss, non-interactive mode.
+- Connect page: validation, host normalization, 2FA field formatting and
+  password combination, persisted host/user (never the password), scan
+  prefill, cloud navigation.
+- Cloud page: login, device list, relay lookup, device password dialog,
+  two-factor prompt (submit and cancel), offline and malformed devices.
+- Discovery page: list rendering, selection, empty and error states, refresh,
+  progress display.
+- Settings and autoconnect: round-trip persistence, corrupt file fallback,
+  `GLKVM_AUTOCONNECT` parsing, `GlkvmApp` routing.
+- Visual regression: goldens for the connect page (clean and validation error),
+  discovery page (devices and empty), session page, virtual-media dialog, cloud
+  two-factor dialog and cloud device list. Regenerate after an intentional UI
+  change with `make goldens`.
 
 ## Integration test (real Linux engine)
 
-`integration_test/hid_channel_test.dart` runs on the actual desktop engine, not
-the Dart VM, and proves the HID transport the unit tests cannot:
+`integration_test/hid_channel_test.dart` runs on the desktop engine and proves
+the negotiated SCTP datachannel carries binary HID frames byte-for-byte:
 
 ```bash
-cd apps/glkvm
-Xvfb :98 -screen 0 1280x800x24 &
-DISPLAY=:98 flutter test integration_test/hid_channel_test.dart -d linux
+make integration
 ```
 
-It creates two loopback peer connections with the same pre-negotiated channel
-parameters the client uses (`negotiated: true`, `id: 1`, `ordered: true`), opens
-the channel, and asserts that binary HID frames arrive byte-for-byte. Result on
-this host: passed.
-
 On GitHub Actions the desktop runner prints the passing test and then exits 79
-with "no tests were found", because the host never receives the app-side result
-report. CI therefore asserts on the test name in the output rather than the exit
-code; the test still runs and reports success.
+("no tests were found") because the host never receives the app-side report; CI
+asserts on the test name in the output instead of the exit code.
 
-2FA is implemented the way kvmd does it: the six-digit code is appended to the
-password (`combinePassword`), so no separate endpoint is needed.
-- `session_page_test.dart` also covers: held keys released on unmount, immersive
-  mode keeping an exit affordance, and Reconnect building a fresh controller
-  with the same credentials.
-- `widget_test.dart` - connect form validation.
+## Native adapter coverage
+
+`lib/src/session/webrtc_video_peer.dart` is a thin wrapper over libwebrtc. Its
+pure helpers (ICE payload mapping, stats mapping) are unit tested; the
+`RTCPeerConnection` calls need a real engine, so they are covered by the
+integration test rather than by widget tests. That is why the file's line
+coverage is lower than the rest of the app.
 
 ## Discovery evidence
-
-Against the fake device, with real sockets:
 
 ```
 $ dart run tool/discover.dart --http --port 8090 --subnet 127.0.0.1/32 --no-mdns
@@ -117,75 +115,29 @@ found: GLKVM RM1 · 127.0.0.1 · 1.10.3 at http://127.0.0.1:8090 (scan)
 done: 1 device(s), 1 hosts in 172 ms
 ```
 
-A scan of the development LAN (`192.168.1.0/24`, no GLKVM present) completed 254
-hosts in 14.1 s and reported zero devices, confirming that non-kvmd hosts are
-rejected rather than listed.
+A scan of the development LAN (254 addresses, no GLKVM present) finished in
+14.1 s with zero devices, confirming non-kvmd hosts are rejected.
 
 ## Live-service check
 
-`packages/kvm_core/tool/cloud_probe.dart` exercises the production GL cloud API
-with the Dart implementation:
-
-```
-$ dart run tool/cloud_probe.dart --email nobody@example.com --password definitely-wrong
-login rejected: code=-2001 msg=Incorrect Username Or Password.
-```
-
-A `-2001` (rather than a crypto/parse error) proves the embedded RSA key, the
-PKCS#1 padding, the multipart body and the envelope parsing are accepted by
-`m-kvm-api.astrowarp.net`. The app was also driven under Xvfb against that API
-and rendered the same message, screenshot in `docs/cloud-login-error.png`.
-
-## End-to-end evidence
-
-`apps/glkvm/tool/fake_device.dart` is a fake kvmd+Janus device. The release
-binary was launched under Xvfb against it and driven with `xdotool`:
-
-- device log showed `POST /api/auth/login`, `/api/info`, `/api/ws` pings and
-  `key` events arriving;
-- the Janus fake answered create/attach/watch, received an answer and trickles;
-- the UI reached `streaming` with `HID: ws` green and `1920x1080` from
-  `/api/info`.
-
-Screenshots: `docs/connect-screen.png`, `docs/session.png`,
-`docs/cloud-screen.png`, `docs/installed-launch.png`.
-
-The packaged artifact was verified separately: `tool/package.sh` produced
-`glkvm-1.0.0-linux-x86_64.tar.gz`, `install.sh` installed it into a scratch
-prefix without root, and the installed binary was launched from `/`, connected
-to the fake device, delivered key events and wrote a valid JPEG screenshot to
-`~/Pictures`.
+`packages/kvm_core/tool/cloud_probe.dart` against production returns
+`code=-2001 Incorrect Username Or Password`, proving the embedded RSA key,
+padding, multipart body and envelope parsing are accepted by the API.
 
 ## Measured rendering performance
 
-The packaged binary was run on the host GPU (AMD Radeon Vega, Xwayland,
-1330x807) against the fake device with `GLKVM_AUTOCONNECT`, Impeller enabled:
-
-```
-Using the Impeller rendering backend (OpenGLESSDF)
-frame p50 9.3 ms, p99 9.5 ms over 4 frames
-```
-
-Under Xvfb with llvmpipe (no GPU) the same scene reports p50 ~42 ms, confirming
-the GPU path is what carries the rasterizer.
-
-`packages/kvm_core/tool/bench.dart` reports the input hot path on this host:
-0.16 us/HID key frame, 0.03 us/absolute move, 1.5 us/JSON fallback.
+On the host GPU (AMD Radeon Vega, Xwayland, 1330x807) with Impeller:
+`frame p50 9.3 ms, p99 9.5 ms`. Under llvmpipe: p50 ~42 ms.
+`packages/kvm_core/tool/bench.dart`: 0.13 us per HID key frame, 0.03 us per
+absolute move, 1.5 us for the JSON fallback.
 
 ## Known gaps
 
-- No hardware in the loop on the development host, so real H.264 decode, frame
-  rate and end-to-end latency are not measured here. The fake device proves the
-  protocol path, not video quality.
-- Two-factor cloud accounts return code `-2010`; `/user/check` is not wired up.
-- A successful cloud login with a real account has not been exercised here (no
-  credentials on this host); the request shape is verified by the live `-2001`
-  response and the fake-server tests.
-- `JanusRemoteCandidate` handling and ICE failure recovery are covered by
-  unit-level tests but not by a failing-network scenario.
-- mDNS discovery has not been exercised against a real device; the browse path
-  degrades to an empty list when no responder exists, and the scan path found the
-  fake device.
-- Audio playback is negotiated but unverified end to end, because the fake
-  gateway sends no RTP.
-- MSD (virtual media) and relative mouse mode are kernel-only today.
+- No physical GL-RM1 on the development host: real H.264 decode, fps, latency
+  and audio are not measured here.
+- mDNS browse has not run against a real device; it degrades to an empty list.
+- A successful cloud login with a real account has not been exercised (only the
+  live `-2001` rejection); the request shapes are covered by fake-server tests.
+- Cloud account two-factor is implemented from the vendor bundle; no live 2FA
+  account was available to test it end to end.
+- ICE failure recovery is unit-tested but not exercised on a lossy link.

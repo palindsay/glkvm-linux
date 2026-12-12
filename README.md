@@ -13,6 +13,9 @@ client.
 ![connect screen](docs/connect-screen.png)
 ![session view](docs/session.png)
 
+**New here?** `docs/QUICKSTART.md` has the two-minute version for users and
+developers.
+
 ## Features
 
 - **Local discovery**: finds devices with a Bonjour/mDNS browse plus an active
@@ -22,12 +25,17 @@ client.
   on/off/reset, H.264/H.265 over WebRTC, keyboard and mouse control.
 - **GL account sign-in**: lists bound devices and resolves the relay URL through
   the cloud API, then opens the session against the relay origin.
-- **2FA**: the six-digit TOTP code is appended to the password exactly as the
-  vendor web client does.
+- **2FA**: the six-digit TOTP code is appended to the device password exactly
+  as the vendor web client does; GL-account two-factor login is supported too
+  (the code goes to `/user/check`).
 - **Input**: HID over the WebRTC data channel (the firmware's pre-negotiated
   SCTP stream id 1) with a `/api/ws` JSON fallback; physical keys mapped to the
   `KeyboardEvent.code` vocabulary kvmd expects; held keys released on focus loss
   so modifiers cannot stick on the remote host.
+- **Virtual media**: browse the images stored on the device and attach one as a
+  USB drive (read-only ISO or disk image) to the target.
+- **Audio and mouse modes**: mute/unmute the remote machine's audio and switch
+  the HID gadget between absolute and relative mouse output for games.
 - **Video and performance**: GPU external-texture rendering through Impeller,
   pointer coalescing at 125 Hz, live `getStats()` metrics (fps, bitrate, RTT,
   decode time, loss) in the status bar, frame-timing diagnostics in the log.
@@ -54,8 +62,8 @@ Download or build `dist/glkvm-<version>-linux-x86_64.tar.gz`:
 
 ```bash
 ./tool/package.sh
-tar xzf dist/glkvm-1.0.0-linux-x86_64.tar.gz
-cd glkvm-1.0.0-linux-x86_64 && ./install.sh   # per-user install, no root
+tar xzf dist/glkvm-1.1.0-linux-x86_64.tar.gz
+cd glkvm-1.1.0-linux-x86_64 && ./install.sh   # per-user install, no root
 glkvm
 ```
 
@@ -114,12 +122,14 @@ packages/kvm_core   pure Dart protocol kernel (no Flutter imports)
   lib/src/janus      Janus signaling state machine
   lib/src/cloud      cloud login (RSA/PKCS#1), device list, relay URL
   lib/src/discovery  mDNS browse, kvmd probe, subnet scan
-  test               socket-level tests against fake kvmd/Janus/cloud servers
+  test               socket-level tests against fake kvmd/Janus/cloud servers,
+                     plus TLS and mDNS transport fakes
 apps/glkvm          Flutter Linux desktop app
   lib/src/session    session controller, libwebrtc peer, stream metrics
   lib/src            connect page, discovery page, cloud page, input surface,
                      session page
-  test               controller, cloud, discovery and widget tests with fakes
+  test               controller, cloud, discovery, widget and visual-regression
+                     (golden) tests with fakes
   integration_test   WebRTC datachannel test on the real Linux engine
   tool               fake device, discovery CLI, input benchmark
 packaging            desktop entry and icon
@@ -147,7 +157,9 @@ and has not been verified against real hardware.
 - Verified against the fake device and the live GL cloud API; no physical
   GL-RM1 was available on this host. See `docs/TESTING.md` for the exact list of
   unverified paths.
-- Cloud 2FA for the account login flow (not the device login) is not wired.
+- The libwebrtc adapter (`webrtc_video_peer.dart`) is a thin native wrapper; its
+  unit coverage is partial because the plugin needs a real engine. The
+  datachannel integration test exercises it on the desktop engine.
 - Audio is negotiated and played through libwebrtc, but there is no per-session
   mute control in the UI yet.
 - The bundled libwebrtc build negotiates H.264; H.265 works only with a build

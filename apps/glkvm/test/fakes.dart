@@ -59,10 +59,41 @@ class FakeClient implements KvmdClient {
       calls.add('hid:$params');
 
   @override
-  Future<void> setMsdConnected(bool connected) async {}
+  Future<void> setMsdConnected(bool connected) async =>
+      calls.add('msdConnected:$connected');
 
   @override
   Future<void> msdWriteRemote(String url) async {}
+
+  bool failMsd = false;
+
+  MsdState msdToReturn = const MsdState(
+    enabled: true,
+    online: true,
+    images: ['debian.iso'],
+    image: 'debian.iso',
+    cdrom: true,
+    connected: true,
+    free: 1024,
+  );
+
+  @override
+  Future<MsdState> getMsdState() async {
+    calls.add('getMsdState');
+    if (failMsd) throw KvmdException('no msd', statusCode: 501);
+    return msdToReturn;
+  }
+
+  @override
+  Future<void> setMsdParams({String? image, bool? cdrom, bool? rw}) async =>
+      calls.add('msdParams:$image:$cdrom:$rw');
+
+  @override
+  Future<void> setMsdEnabled(bool enabled) async =>
+      calls.add('msdEnabled:$enabled');
+
+  @override
+  Future<void> msdRemove(String image) async => calls.add('msdRemove:$image');
 
   @override
   Future<bool> isAuthenticated() async => true;
@@ -212,8 +243,13 @@ class FakePeer implements VideoPeer {
   void Function(bool)? hidStateCb;
   void Function(Uint8List)? hidMessage;
 
+  bool failStats = false;
+
   @override
-  Future<List<Map<String, dynamic>>> stats() async => statsReports;
+  Future<List<Map<String, dynamic>>> stats() async {
+    if (failStats) throw StateError('stats unavailable');
+    return statsReports;
+  }
 
   @override
   Object? get videoRenderer => 'fake-renderer';
@@ -246,6 +282,11 @@ class FakePeer implements VideoPeer {
     hidStateCb = onState;
   }
 
+  bool audioMuted = false;
+
+  @override
+  Future<void> setAudioMuted(bool muted) async => audioMuted = muted;
+
   @override
   bool get hidChannelOpen => hidOpen;
 
@@ -258,10 +299,16 @@ class FakePeer implements VideoPeer {
 
 /// Stand-in for [GlCloudClient] in the cloud page tests.
 class FakeCloudClient implements GlCloudClient {
-  FakeCloudClient({this.devicesToReturn = const [], this.loginError});
+  FakeCloudClient({
+    this.devicesToReturn = const [],
+    this.loginError,
+    this.requiresTwoFactor = false,
+  });
 
   final List<CloudDevice> devicesToReturn;
   final String? loginError;
+  final bool requiresTwoFactor;
+  String? lastTwoFactorCode;
   final calls = <String>[];
   String? lastEmail;
   String? lastPassword;
@@ -280,7 +327,27 @@ class FakeCloudClient implements GlCloudClient {
     if (loginError != null) {
       throw GlCloudException(loginError!);
     }
+    if (requiresTwoFactor) {
+      throw const CloudTwoFactorRequired(
+        pendingToken: 'pending',
+        email: 'phil@example.com',
+        username: 'phil',
+      );
+    }
     token = 'fake-token';
+    return token!;
+  }
+
+  @override
+  Future<String> verifyTwoFactor({
+    required String pendingToken,
+    required String code,
+    required String email,
+    String? username,
+  }) async {
+    calls.add('verifyTwoFactor:$code');
+    lastTwoFactorCode = code;
+    token = 'fake-token-2fa';
     return token!;
   }
 
@@ -290,9 +357,12 @@ class FakeCloudClient implements GlCloudClient {
     return devicesToReturn;
   }
 
+  String? relayError;
+
   @override
   Future<Uri> remoteUrl({required String mac, required String ddns}) async {
     calls.add('remoteUrl:$mac/$ddns');
+    if (relayError != null) throw GlCloudException(relayError!);
     return Uri.parse('https://$ddns.relay.example/connect');
   }
 

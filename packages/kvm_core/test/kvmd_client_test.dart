@@ -90,6 +90,43 @@ void main() {
     expect(server.requests.last.query['url'], 'https://example.com/x.iso');
   });
 
+  test('MSD state parses images, drive and free space', () async {
+    await client.login('admin', 'secret');
+    final msd = await client.getMsdState();
+    expect(msd.enabled, isTrue);
+    expect(msd.online, isTrue);
+    expect(msd.image, 'debian.iso');
+    expect(msd.cdrom, isTrue);
+    expect(msd.rw, isFalse);
+    expect(msd.connected, isTrue);
+    expect(msd.images, ['debian.iso', 'tools.img']);
+    expect(msd.free, 4294967296);
+    expect(msd.toString(), contains('debian.iso'));
+  });
+
+  test(
+    'MSD set_params, enable and remove build the documented queries',
+    () async {
+      await client.login('admin', 'secret');
+      await client.setMsdParams(image: 'debian.iso', cdrom: false, rw: true);
+      final params = server.requests.last;
+      expect(params.path, '/api/msd/set_params');
+      expect(params.query['image'], 'debian.iso');
+      expect(params.query['cdrom'], '0');
+      expect(params.query['rw'], '1');
+
+      await client.setMsdParams();
+      expect(server.requests.last.query.keys, ['auth_token']);
+
+      await client.setMsdEnabled(false);
+      expect(server.requests.last.query['enabled'], '0');
+
+      await client.msdRemove('tools.img');
+      expect(server.requests.last.path, '/api/msd/remove');
+      expect(server.requests.last.query['image'], 'tools.img');
+    },
+  );
+
   test('snapshot returns raw JPEG bytes', () async {
     await client.login('admin', 'secret');
     final bytes = await client.snapshot();

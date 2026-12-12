@@ -1,5 +1,5 @@
 # Canonical entry points so CI and reviewers have one command per gate.
-.PHONY: verify format analyze test build integration discovery-smoke package clean
+.PHONY: verify format analyze test goldens build integration discovery-smoke package clean
 
 verify:            ## full gate: format, analyzers, tests, discovery, integration, build, launch
 	./tool/verify.sh
@@ -14,6 +14,9 @@ analyze:
 test:
 	cd packages/kvm_core && dart test
 	cd apps/glkvm && flutter test
+
+goldens:           ## regenerate visual-regression goldens after an intentional UI change
+	cd apps/glkvm && flutter test test/golden_test.dart --update-goldens
 
 integration:
 	Xvfb :97 -screen 0 1280x800x24 & \

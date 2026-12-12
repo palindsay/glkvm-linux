@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Phil Lindsay
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kvm_core/kvm_core.dart';
 
@@ -63,11 +64,9 @@ class _CloudPageState extends State<CloudPage> {
     });
     try {
       await _client.login(_email.text.trim(), _password.text);
-      final devices = await _client.devices();
-      setState(() {
-        _devices = devices;
-        _loggedIn = true;
-      });
+      await _loadDevices();
+    } on CloudTwoFactorRequired catch (challenge) {
+      await _completeTwoFactor(challenge);
     } on GlCloudException catch (error) {
       setState(() => _error = error.message);
     } catch (error) {
@@ -75,6 +74,40 @@ class _CloudPageState extends State<CloudPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _loadDevices() async {
+    final devices = await _client.devices();
+    if (!mounted) return;
+    setState(() {
+      _devices = devices;
+      _loggedIn = true;
+    });
+  }
+
+  /// Prompts for the six-digit code and finishes the login.
+  ///
+  /// The cloud returns `-2010` with a pending token and `{username,email}` for
+  /// two-factor accounts; the vendor client then posts the code to
+  /// `/user/check` (docs/CLOUD_API.md §3.3).
+  Future<void> _completeTwoFactor(CloudTwoFactorRequired challenge) async {
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          _TwoFactorDialog(email: challenge.email ?? _email.text.trim()),
+    );
+    if (code == null) {
+      if (!mounted) return;
+      setState(() => _error = 'Two-factor sign-in cancelled');
+      return;
+    }
+    await _client.verifyTwoFactor(
+      pendingToken: challenge.pendingToken,
+      code: code,
+      email: challenge.email ?? _email.text.trim(),
+      username: challenge.username,
+    );
+    await _loadDevices();
   }
 
   Future<void> _connect(CloudDevice device) async {
@@ -297,6 +330,78 @@ class _CloudPageState extends State<CloudPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Six-digit code entry for two-factor accounts.
+class _TwoFactorDialog extends StatefulWidget {
+  const _TwoFactorDialog({required this.email});
+
+  final String email;
+
+  @override
+  State<_TwoFactorDialog> createState() => _TwoFactorDialogState();
+}
+
+class _TwoFactorDialogState extends State<_TwoFactorDialog> {
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _code.text.trim();
+    if (value.length != 6) return;
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Two-factor code'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Enter the six-digit code sent to ${widget.email}.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('cloud-2fa-field'),
+            controller: _code,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
+            decoration: const InputDecoration(
+              labelText: 'Code',
+              counterText: '',
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('cloud-2fa-submit'),
+          onPressed: _code.text.trim().length == 6 ? _submit : null,
+          child: const Text('Verify'),
+        ),
+      ],
     );
   }
 }

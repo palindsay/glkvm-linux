@@ -14,16 +14,21 @@ class ConnectionSettings {
   final String host;
   final String user;
 
-  static File get _file {
+  /// Directory holding `settings.json`. Defaults to `$HOME/.config/glkvm-linux`;
+  /// tests pass a temporary directory.
+  static Directory defaultDir() {
     final home = Platform.environment['HOME'] ?? '.';
-    final dir = Directory('$home/.config/glkvm-linux');
+    return Directory('$home/.config/glkvm-linux');
+  }
+
+  static File _fileIn(Directory dir) {
     if (!dir.existsSync()) dir.createSync(recursive: true);
     return File('${dir.path}/settings.json');
   }
 
-  static ConnectionSettings load() {
+  static ConnectionSettings load({Directory? dir}) {
     try {
-      final raw = _file.readAsStringSync();
+      final raw = _fileIn(dir ?? defaultDir()).readAsStringSync();
       final json = jsonDecode(raw) as Map<String, dynamic>;
       return ConnectionSettings(
         host: json['host'] as String? ?? '',
@@ -34,9 +39,10 @@ class ConnectionSettings {
     }
   }
 
-  void save() {
+  void save({Directory? dir}) {
     try {
-      _file.writeAsStringSync(jsonEncode({'host': host, 'user': user}));
+      _fileIn(dir ?? defaultDir())
+          .writeAsStringSync(jsonEncode({'host': host, 'user': user}));
     } catch (_) {
       // Settings are a convenience; failing to persist is not fatal.
     }

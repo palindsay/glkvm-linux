@@ -55,7 +55,13 @@ class FakeJanus {
 
   void push(Map<String, dynamic> payload) => _socket?.add(jsonEncode(payload));
 
-  Future<void> close() => _server.close(force: true);
+  /// Sends a raw frame, so malformed JSON can be exercised.
+  void pushRaw(String frame) => _socket?.add(frame);
+
+  Future<void> close() async {
+    await _socket?.close();
+    await _server.close(force: true);
+  }
 }
 
 void main() {
@@ -213,6 +219,30 @@ void main() {
     expect(gateway.received.any((m) => m['janus'] == 'hangup'), isTrue);
     await janus.close();
     expect(gateway.received.last['janus'], 'destroy');
+  });
+
+  test('malformed frames are ignored and detached maps to hangup', () async {
+    final events = <JanusEvent>[];
+    janus.events.listen(events.add);
+    await janus.start();
+    gateway.pushRaw('this is not json');
+    gateway.push({'janus': 'detached'});
+    gateway.push({'janus': 'slowlink'});
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(events, hasLength(1));
+    expect(events.single, isA<JanusHangup>());
+    expect(const JanusHangup().toString(), contains('JanusHangup'));
+    expect(const JanusStarted().toString(), contains('JanusStarted'));
+    expect(const JanusStopped().toString(), contains('JanusStopped'));
+  });
+
+  test('closing the gateway socket reports hangup and setup errors', () async {
+    final events = <JanusEvent>[];
+    janus.events.listen(events.add);
+    await janus.start();
+    await gateway.close();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(events.whereType<JanusHangup>(), isNotEmpty);
   });
 
   test('remote trickle candidates are forwarded as events', () async {

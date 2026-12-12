@@ -78,17 +78,28 @@ Future<List<Subnet>> localSubnets() async {
     type: InternetAddressType.IPv4,
     includeLoopback: false,
   );
+  return subnetsFromAddresses([
+    for (final interface in interfaces) ...interface.addresses,
+  ]);
+}
+
+/// Derives `/24` subnets from a list of addresses.
+///
+/// Split out from [localSubnets] so the conversion is testable without touching
+/// the network stack. Non-IPv4 addresses are skipped.
+List<Subnet> subnetsFromAddresses(
+  Iterable<InternetAddress> addresses, {
+  int prefix = 24,
+}) {
   final subnets = <Subnet>{};
-  for (final interface in interfaces) {
-    for (final address in interface.addresses) {
-      final raw = address.rawAddress;
-      if (raw.length != 4) continue;
-      var value = 0;
-      for (final byte in raw) {
-        value = (value << 8) | byte;
-      }
-      subnets.add(Subnet(value, 24));
+  for (final address in addresses) {
+    final raw = address.rawAddress;
+    if (raw.length != 4) continue;
+    var value = 0;
+    for (final byte in raw) {
+      value = (value << 8) | byte;
     }
+    subnets.add(Subnet(value, prefix));
   }
   return subnets.toList();
 }

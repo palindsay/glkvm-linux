@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Phil Lindsay
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glkvm/src/connect_page.dart';
 import 'package:glkvm/src/discovery_page.dart';
@@ -157,5 +159,52 @@ void main() {
       find.byKey(const Key('host-field')),
     );
     expect(field.controller?.text, 'https://192.168.8.50');
+  });
+
+  testWidgets('refresh re-runs discovery', (tester) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var runs = 0;
+    Future<DiscoveryResult> counting({
+      void Function(DiscoveredDevice device)? onFound,
+      void Function(int scanned, int total)? onProgress,
+    }) async {
+      runs++;
+      onProgress?.call(1, 1);
+      onFound?.call(_rm1);
+      return const DiscoveryResult(devices: [], scannedHosts: 1);
+    }
+
+    await tester.pumpWidget(MaterialApp(home: DiscoveryPage(runner: counting)));
+    await tester.pumpAndSettle();
+    expect(runs, 1);
+    await tester.tap(find.byKey(const Key('discovery-refresh')));
+    await tester.pumpAndSettle();
+    expect(runs, 2);
+    expect(find.byKey(const Key('device-192.168.8.50')), findsOneWidget);
+  });
+
+  testWidgets('progress is shown while scanning', (tester) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final completer = Completer<DiscoveryResult>();
+    Future<DiscoveryResult> slow({
+      void Function(DiscoveredDevice device)? onFound,
+      void Function(int scanned, int total)? onProgress,
+    }) {
+      onProgress?.call(32, 254);
+      return completer.future;
+    }
+
+    await tester.pumpWidget(MaterialApp(home: DiscoveryPage(runner: slow)));
+    await tester.pump();
+    expect(find.textContaining('Scanned 32 of 254'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    completer.complete(const DiscoveryResult(devices: [], scannedHosts: 254));
+    await tester.pumpAndSettle();
   });
 }
