@@ -10,12 +10,14 @@
 | `lib/src/hid/hid_codec.dart` | 100% |
 | `lib/src/hid/keymap.dart` | 100% |
 | `lib/src/kvmd/kvmd_client.dart` | 96.0% |
+| `lib/src/cloud/rsa.dart` | 92.2% |
 | `lib/src/janus/janus_signaling.dart` | 91.8% |
-| `lib/src/kvmd/kvmd_events.dart` | 89.8% |
 | `lib/src/model/kvmd_models.dart` | 91.4% |
-| **total** | **93.7% (404/431)** |
+| `lib/src/kvmd/kvmd_events.dart` | 89.8% |
+| `lib/src/cloud/gl_cloud.dart` | 88.7% |
+| **total** | **92.6% (585/632)** |
 
-## Kernel tests (44)
+## Kernel tests (59)
 
 Socket-level, against real local `HttpServer`/`WebSocket` servers rather than
 mocks, so the HTTP and WebSocket code paths actually execute:
@@ -32,17 +34,42 @@ mocks, so the HTTP and WebSocket code paths actually execute:
 - `janus_signaling_test.dart` - create/attach handshake, watch parameters,
   offer/answer, plugin status events, error paths, trickle, keepalive, stop,
   destroy.
+- `rsa_test.dart` - DER SubjectPublicKeyInfo parsing of the vendor key (512-bit
+  modulus, e=65537), PKCS#1 v1.5 padding verified by decrypting with a test
+  keypair, randomized padding, length limits, base64 output shape.
+- `cloud_test.dart` - multipart login with an RSA-encrypted password, error
+  envelopes (-2001, -2010), token header on authenticated calls, device list
+  parsing across envelope shapes, relay URL resolution, missing URL, non-JSON
+  responses.
 
-## App tests (13)
+## App tests (17)
 
 - `session_controller_test.dart` - orchestration against injected fakes: auth,
   info, state channel, Janus start/watch, offer answer, candidate trickle, HID
   routing (data channel vs ws), device state models, ATX and format switching,
-  error phases, keyframe throttling, teardown.
+  error phases, keyframe throttling, screenshot writing, teardown.
 - `session_page_test.dart` - the page renders at two viewport sizes without
   overflow, and a simulated physical key press reaches the controller as
   `KeyA` down/up.
+- `cloud_page_test.dart` - account login lists devices, selecting an online
+  device resolves the relay URL and asks for the device password before opening
+  a session; login errors render; offline devices are not selectable.
 - `widget_test.dart` - connect form validation.
+
+## Live-service check
+
+`packages/kvm_core/tool/cloud_probe.dart` exercises the production GL cloud API
+with the Dart implementation:
+
+```
+$ dart run tool/cloud_probe.dart --email nobody@example.com --password definitely-wrong
+login rejected: code=-2001 msg=Incorrect Username Or Password.
+```
+
+A `-2001` (rather than a crypto/parse error) proves the embedded RSA key, the
+PKCS#1 padding, the multipart body and the envelope parsing are accepted by
+`m-kvm-api.astrowarp.net`. The app was also driven under Xvfb against that API
+and rendered the same message, screenshot in `docs/cloud-login-error.png`.
 
 ## End-to-end evidence
 
@@ -55,14 +82,18 @@ binary was launched under Xvfb against it and driven with `xdotool`:
 - the UI reached `streaming` with `HID: ws` green and `1920x1080` from
   `/api/info`.
 
-Screenshots: `docs/connect-screen.png`, `docs/session.png`.
+Screenshots: `docs/connect-screen.png`, `docs/session.png`,
+`docs/cloud-screen.png`.
 
 ## Known gaps
 
 - No hardware in the loop on the development host, so real H.264 decode, frame
   rate and end-to-end latency are not measured here. The fake device proves the
   protocol path, not video quality.
+- Two-factor cloud accounts return code `-2010`; `/user/check` is not wired up.
+- A successful cloud login with a real account has not been exercised here (no
+  credentials on this host); the request shape is verified by the live `-2001`
+  response and the fake-server tests.
 - `JanusRemoteCandidate` handling and ICE failure recovery are covered by
   unit-level tests but not by a failing-network scenario.
-- The cloud account login flow is documented but untested (not implemented).
-- UI branches for MSD and relative mouse mode are kernel-only today.
+- MSD (virtual media) and relative mouse mode are kernel-only today.

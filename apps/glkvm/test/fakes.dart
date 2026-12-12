@@ -248,3 +248,47 @@ class FakePeer implements VideoPeer {
   @override
   Future<void> dispose() async {}
 }
+
+/// Stand-in for [GlCloudClient] in the cloud page tests.
+class FakeCloudClient implements GlCloudClient {
+  FakeCloudClient({this.devicesToReturn = const [], this.loginError});
+
+  final List<CloudDevice> devicesToReturn;
+  final String? loginError;
+  final calls = <String>[];
+  String? lastEmail;
+  String? lastPassword;
+
+  @override
+  Uri baseUri = Uri.parse('https://cloud.example');
+
+  @override
+  String? token;
+
+  @override
+  Future<String> login(String name, String password) async {
+    calls.add('login');
+    lastEmail = name;
+    lastPassword = password;
+    if (loginError != null) {
+      throw GlCloudException(loginError!);
+    }
+    token = 'fake-token';
+    return token!;
+  }
+
+  @override
+  Future<List<CloudDevice>> devices() async {
+    calls.add('devices');
+    return devicesToReturn;
+  }
+
+  @override
+  Future<Uri> remoteUrl({required String mac, required String ddns}) async {
+    calls.add('remoteUrl:$mac/$ddns');
+    return Uri.parse('https://$ddns.relay.example/connect');
+  }
+
+  @override
+  void close() => calls.add('close');
+}

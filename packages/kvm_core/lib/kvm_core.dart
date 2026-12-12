@@ -14,6 +14,8 @@
 ///   to receive the H.264/H.265 stream.
 library;
 
+export 'src/cloud/gl_cloud.dart';
+export 'src/cloud/rsa.dart';
 export 'src/hid/hid_codec.dart';
 export 'src/hid/keymap.dart';
 export 'src/janus/janus_signaling.dart';

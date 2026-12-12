@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glkvm/src/session/session_controller.dart';
 import 'package:kvm_core/kvm_core.dart';
@@ -149,5 +151,14 @@ void main() {
     await controller.disconnect();
     expect(controller.phase, SessionPhase.closed);
     expect(janus.sent, contains('stop'));
+  });
+
+  test('screenshot writes the device JPEG to disk', () async {
+    final dir = await Directory.systemTemp.createTemp('glkvm-shot');
+    addTearDown(() => dir.delete(recursive: true));
+    await controller.connect('admin', 'secret');
+    final path = '${dir.path}/shot.jpg';
+    await controller.saveScreenshot(path);
+    expect(await File(path).readAsBytes(), [1, 2, 3]);
   });
 }

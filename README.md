@@ -6,6 +6,7 @@ vendor apps and firmware. No browser, no Electron, no bundled web client.
 
 ![connect screen](docs/connect-screen.png)
 ![session view](docs/session.png)
+![GL account sign-in](docs/cloud-screen.png)
 
 ## Why a native client
 
@@ -23,6 +24,10 @@ input handling and video decoding.
 - Direct LAN connection to a device: login (`/api/auth/login`), device info,
   live state channel (`/api/ws`), ATX power on/off/reset, H.264 or H.265 stream
   over WebRTC, keyboard and mouse control.
+- GL account sign-in: lists bound devices and resolves the relay URL through the
+  cloud API (RSA-encrypted password, same key the vendor client embeds), then
+  opens the session against the relay origin with the device's own credentials.
+- Screenshot capture to `~/Pictures` via `/api/streamer/snapshot`.
 - Input goes over the WebRTC data channel when it is available (the same
   pre-negotiated SCTP stream id 1 the firmware uses) and falls back to the
   `/api/ws` JSON HID transport otherwise.
@@ -40,8 +45,8 @@ packages/kvm_core   pure Dart protocol kernel (no Flutter imports)
   test               socket-level tests against fake kvmd/Janus servers
 apps/glkvm          Flutter Linux desktop app
   lib/src/session    session controller + libwebrtc peer
-  lib/src            connect page, input surface, session page
-  test               controller tests with injected fakes, widget tests
+  lib/src            connect page, cloud page, input surface, session page
+  test               controller and cloud tests with injected fakes, widget tests
   tool/fake_device.dart   fake kvmd+Janus device for end-to-end runs
 ```
 
@@ -84,17 +89,18 @@ the release build, and a headless launch with a screenshot.
 
 Measured on this machine (see `docs/TESTING.md`):
 
-- `kvm_core`: 44 tests, 93.7% line coverage.
-- app: 13 tests covering controller orchestration, HID routing, the
-  physical-key mapping and both pages.
+- `kvm_core`: 59 tests, 92.6% line coverage.
+- app: 17 tests covering controller orchestration, HID routing, the physical-key
+  mapping, the connect page, the cloud account flow and the session page.
 - End-to-end against `tool/fake_device.dart` with the release binary: login,
   info, state channel, Janus create/attach/watch/offer/answer and HID key
   delivery all observed in the fake device's log.
 
 ## Limitations
 
-- Local/LAN connections only; the cloud account flow (GL account login and
-  relay URL issuance) is documented but not implemented.
+- Two-factor cloud accounts are not supported yet (`/user/check` is unwired).
+- The cloud flow has not been exercised with a real account on this host; the
+  request shape is verified against production (see `docs/TESTING.md`).
 - Video is receive-only. Audio is negotiated but not played back.
 - MSD (virtual media) is wired in the kernel but not exposed in the UI yet.
 - H.265 requires a device and a libwebrtc build that negotiates H.265; H.264 is

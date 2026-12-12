@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
@@ -158,6 +160,7 @@ class _SessionPageState extends State<SessionPage> {
             Icons.refresh,
             () => _controller.requestKeyframe(),
           ),
+          _toolbarButton('Screenshot', Icons.photo_camera, _screenshot),
           _toolbarButton(
             _immersive ? 'Exit immersive' : 'Immersive',
             _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
@@ -179,6 +182,26 @@ class _SessionPageState extends State<SessionPage> {
       icon: Icon(icon, size: 20),
       onPressed: onTap,
     );
+  }
+
+  Future<void> _screenshot() async {
+    final home = Platform.environment['HOME'] ?? '.';
+    final stamp = DateTime.now()
+        .toIso8601String()
+        .replaceAll(RegExp(r'[:.]'), '-')
+        .substring(0, 19);
+    final path = '$home/Pictures/glkvm-$stamp.jpg';
+    try {
+      await Directory('$home/Pictures').create(recursive: true);
+      await _controller.saveScreenshot(path);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Saved $path')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Screenshot failed: $error')));
+    }
   }
 
   Widget _statusBar() {

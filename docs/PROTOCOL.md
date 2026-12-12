@@ -177,9 +177,11 @@ credentials when the client is not on the LAN.
 ## What this repo implements
 
 `packages/kvm_core` implements auth, the REST subset above, the `/api/ws` event
-channel, the binary HID framing, the key mapping and Janus signaling.
+channel, the binary HID framing, the key mapping, Janus signaling, and the cloud
+account layer (RSA/PKCS#1 v1.5 login with the embedded key, device list, relay
+URL).
 `apps/glkvm` adds libwebrtc (via `flutter_webrtc`) for the receive-only peer
 connection, the HID data channel, and a Linux desktop UI.
 
-Not implemented yet: cloud account login (local/LAN connect only), MSD file
+Not implemented yet: cloud two-factor verification (`/user/check`), MSD file
 upload, virtual keyboard layouts beyond the default `en-us`, audio playback.

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'cloud_page.dart';
 import 'session/session_controller.dart';
 import 'session_page.dart';
 import 'settings.dart';
@@ -173,6 +174,17 @@ class _ConnectPageState extends State<ConnectPage> {
                       onPressed: _connect,
                       icon: const Icon(Icons.link),
                       label: const Text('Connect'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton.icon(
+                      key: const Key('cloud-button'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CloudPage(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.cloud_outlined),
+                      label: const Text('Sign in with GL account'),
                     ),
                   ],
                 ),

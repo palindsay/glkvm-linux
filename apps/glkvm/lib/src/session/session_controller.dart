@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:kvm_core/kvm_core.dart';
@@ -221,6 +222,14 @@ class SessionController extends ChangeNotifier {
     await client.setStreamerParams({'video_format': format});
     janus.sendWatch(videoFormat: format, orientation: orientation);
     notifyListeners();
+  }
+
+  /// Grabs one JPEG frame from the device and writes it to [path].
+  Future<String> saveScreenshot(String path) async {
+    final bytes = await client.snapshot();
+    await File(path).writeAsBytes(bytes, flush: true);
+    onLog('Screenshot saved to $path');
+    return path;
   }
 
   void _setPhase(SessionPhase value) {
