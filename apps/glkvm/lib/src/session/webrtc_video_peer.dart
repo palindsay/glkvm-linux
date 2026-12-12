@@ -47,6 +47,8 @@ class WebRtcVideoPeer implements VideoPeer {
   void Function()? _remoteVideo;
   void Function(bool)? _hidState;
   bool _disposed = false;
+  MediaStream? _micStream;
+  MediaStreamTrack? _micTrack;
 
   @override
   Object? get videoRenderer => renderer;
@@ -159,6 +161,27 @@ class WebRtcVideoPeer implements VideoPeer {
   }
 
   @override
+  Future<void> setMicrophoneEnabled(bool enabled) async {
+    final pc = _pc;
+    if (pc == null) return;
+    if (enabled) {
+      _micStream ??= await navigator.mediaDevices.getUserMedia({
+        'audio': true,
+        'video': false,
+      });
+      final track = _micStream?.getAudioTracks().firstOrNull;
+      if (track == null) return;
+      if (_micTrack == null) {
+        await pc.addTrack(track, _micStream!);
+        _micTrack = track;
+      }
+      track.enabled = true;
+    } else {
+      _micTrack?.enabled = false;
+    }
+  }
+
+  @override
   bool get hidChannelOpen =>
       _hid?.state == RTCDataChannelState.RTCDataChannelOpen;
 
@@ -175,6 +198,9 @@ class WebRtcVideoPeer implements VideoPeer {
   @override
   Future<void> dispose() async {
     _disposed = true;
+    await _micStream?.dispose();
+    _micStream = null;
+    _micTrack = null;
     await _hid?.close();
     _hid = null;
     await _pc?.close();

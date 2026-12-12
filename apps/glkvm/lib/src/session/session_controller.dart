@@ -56,6 +56,28 @@ class SessionController extends ChangeNotifier {
   /// HID mouse output is relative (`usb_rel`) instead of absolute.
   bool relativeMouse = false;
 
+  /// Bad-link mode: send each key press as an immediate press-release pair so
+  /// stuck keys cannot repeat on a lossy link.
+  bool releaseKeysImmediately = false;
+
+  /// Swap Ctrl and Meta, for macOS targets driven from a PC keyboard.
+  bool swapCtrlCmd = false;
+
+  /// The local microphone is published to the target.
+  bool microphoneEnabled = false;
+
+  /// Reconnect automatically after the stream drops.
+  bool autoReconnect = true;
+
+  /// Reconnect backoff: attempts are capped and each delay doubles.
+  int maxReconnectAttempts = 3;
+  Duration reconnectBaseDelay = const Duration(seconds: 2);
+  int reconnectAttempt = 0;
+  Timer? _reconnectTimer;
+  bool _userDisconnected = false;
+  String? _user;
+  String? _password;
+
   /// Last virtual-media state read from the device, if any.
   MsdState? msdState;
 
@@ -99,6 +121,14 @@ class SessionController extends ChangeNotifier {
 
   /// Logs in, loads device info, opens the state channel and negotiates media.
   Future<void> connect(String user, String password) async {
+    _user = user;
+    _password = password;
+    _userDisconnected = false;
+    reconnectAttempt = 0;
+    await _connectFlow(user, password);
+  }
+
+  Future<void> _connectFlow(String user, String password) async {
     _setPhase(SessionPhase.loggingIn);
     try {
       await client.login(user, password);
@@ -125,7 +155,10 @@ class SessionController extends ChangeNotifier {
       });
       _janusSub = janus.events.listen(
         _onJanusEvent,
-        onError: (Object e) => _fail('Signaling error: $e'),
+        onError: (Object e) {
+          _fail('Signaling error: $e');
+          _scheduleReconnect();
+        },
       );
       await janus.start();
       janus.sendFeatures();
@@ -187,10 +220,12 @@ class SessionController extends ChangeNotifier {
         notifyListeners();
       case JanusError(:final message):
         _fail('Gateway error: $message');
+        _scheduleReconnect();
       case JanusHangup():
         if (phase != SessionPhase.closed) {
           videoLive = false;
           notifyListeners();
+          _scheduleReconnect();
         }
     }
   }
@@ -228,6 +263,24 @@ class SessionController extends ChangeNotifier {
   }
 
   void sendKey(String code, {required bool state}) {
+    final mapped = swapCtrlCmd ? _swapCtrlMeta(code) : code;
+    _emitKey(mapped, state: state);
+    if (releaseKeysImmediately && state) {
+      _emitKey(mapped, state: false);
+    }
+  }
+
+  static String _swapCtrlMeta(String code) {
+    return switch (code) {
+      'ControlLeft' => 'MetaLeft',
+      'ControlRight' => 'MetaRight',
+      'MetaLeft' => 'ControlLeft',
+      'MetaRight' => 'ControlRight',
+      _ => code,
+    };
+  }
+
+  void _emitKey(String code, {required bool state}) {
     if (hidOverDataChannel) {
       peer.sendHid(HidCodec.key(code, state: state));
     } else {
@@ -320,6 +373,31 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Publishes or stops the local microphone.
+  Future<void> setMicrophoneEnabled(bool enabled) async {
+    microphoneEnabled = enabled;
+    try {
+      await peer.setMicrophoneEnabled(enabled);
+      onLog(enabled ? 'Microphone on' : 'Microphone off');
+    } catch (error) {
+      microphoneEnabled = false;
+      onLog('Microphone unavailable: $error');
+    }
+    notifyListeners();
+  }
+
+  /// Uploads a local file to the device's virtual-media storage under its
+  /// basename, then refreshes the MSD state.
+  Future<void> uploadMsdImage(String localPath) async {
+    final file = File(localPath);
+    final name = file.uri.pathSegments.last;
+    if (name.isEmpty) throw ArgumentError.value(localPath, 'localPath');
+    final bytes = await file.readAsBytes();
+    await client.uploadMsdImage(name, bytes);
+    onLog('Uploaded $name (${bytes.length} bytes)');
+    await refreshMsd();
+  }
+
   /// Reads `/api/msd` and stores the result.
   Future<MsdState?> refreshMsd() async {
     try {
@@ -355,6 +433,27 @@ class SessionController extends ChangeNotifier {
     return path;
   }
 
+  /// Schedules an automatic reconnect with exponential backoff, unless the
+  /// user disconnected or the retry budget is exhausted.
+  void _scheduleReconnect() {
+    if (!autoReconnect || _disposed || _userDisconnected) return;
+    if (reconnectAttempt >= maxReconnectAttempts) {
+      onLog('Reconnect gave up after $reconnectAttempt attempts');
+      return;
+    }
+    final delay = reconnectBaseDelay * (1 << reconnectAttempt);
+    reconnectAttempt++;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(delay, () async {
+      if (_disposed || _userDisconnected) return;
+      final user = _user;
+      final password = _password;
+      if (user == null || password == null) return;
+      onLog('Reconnecting (attempt $reconnectAttempt)');
+      await _connectFlow(user, password);
+    });
+  }
+
   void _setPhase(SessionPhase value) {
     phase = value;
     notifyListeners();
@@ -370,6 +469,8 @@ class SessionController extends ChangeNotifier {
   Future<void> disconnect() async {
     if (_disposed) return;
     _disposed = true;
+    _userDisconnected = true;
+    _reconnectTimer?.cancel();
     _metricsTimer?.cancel();
     _metricsTimer = null;
     _setPhase(SessionPhase.closed);

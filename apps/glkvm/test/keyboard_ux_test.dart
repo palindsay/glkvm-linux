@@ -60,7 +60,10 @@ void main() {
   group('professional session controls', () {
     late Directory tempDir;
 
-    Future<SessionController> pumpSession(WidgetTester tester) async {
+    Future<SessionController> pumpSession(
+      WidgetTester tester, {
+      Future<String?> Function()? clipboardReader,
+    }) async {
       tester.view.physicalSize = const Size(1600, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -82,6 +85,7 @@ void main() {
             password: 'secret',
             controller: controller,
             settingsDir: tempDir,
+            clipboardReader: clipboardReader,
           ),
         ),
       );
@@ -176,7 +180,10 @@ void main() {
     });
 
     testWidgets('pasted text is typed on the target', (tester) async {
-      final controller = await pumpSession(tester);
+      final controller = await pumpSession(
+        tester,
+        clipboardReader: () async => 'hello',
+      );
       await openTools(tester);
       await tester.tap(find.text('Type text'));
       await tester.pump(const Duration(milliseconds: 400));
@@ -241,6 +248,95 @@ void main() {
       expect(find.text('No macros saved yet'), findsOneWidget);
     });
 
+    testWidgets('the microphone button toggles publishing', (tester) async {
+      final controller = await pumpSession(tester);
+      await tester.tap(find.byKey(const Key('mic-button')));
+      await tester.pump();
+      expect(controller.microphoneEnabled, isTrue);
+      expect((controller.peer as FakePeer).microphoneEnabled, isTrue);
+      await tester.tap(find.byKey(const Key('mic-button')));
+      await tester.pump();
+      expect(controller.microphoneEnabled, isFalse);
+    });
+
+    testWidgets('keyboard options change behaviour and persist', (
+      tester,
+    ) async {
+      final controller = await pumpSession(tester);
+      await openTools(tester);
+      await tester.tap(find.text('Keyboard options'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('bad-link-switch')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('swap-ctrl-cmd-switch')));
+      await tester.pump();
+      expect(controller.releaseKeysImmediately, isTrue);
+      expect(controller.swapCtrlCmd, isTrue);
+      final saved = ConnectionSettings.load(dir: tempDir);
+      expect(saved.releaseKeysImmediately, isTrue);
+      expect(saved.swapCtrlCmd, isTrue);
+    });
+
+    testWidgets('a local image can be uploaded to virtual media', (
+      tester,
+    ) async {
+      final controller = await pumpSession(tester);
+      final file = File('${tempDir.path}/tools.iso')..writeAsBytesSync([5, 6]);
+      await tester.tap(find.byKey(const Key('msd-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(
+        find.byKey(const Key('msd-upload-path')),
+        file.path,
+      );
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('msd-upload-button')));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+      expect((controller.client as FakeClient).uploaded['tools.iso'], [5, 6]);
+    });
+
+    testWidgets('pasted text can be loaded from the clipboard', (tester) async {
+      final controller = await pumpSession(
+        tester,
+        clipboardReader: () async => 'hello',
+      );
+      await openTools(tester);
+      await tester.tap(find.text('Type text'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('paste-from-clipboard')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final field = tester.widget<TextField>(
+        find.byKey(const Key('paste-text-field')),
+      );
+      expect(field.controller?.text, 'hello');
+      await tester.tap(find.byKey(const Key('paste-send-button')));
+      await tester.pump();
+      expect((controller.events as FakeEvents).sent, isNotEmpty);
+    });
+
+    testWidgets('frame recording captures snapshots', (tester) async {
+      final controller = await pumpSession(tester);
+      await openTools(tester);
+      await tester.tap(find.text('Record frames'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 6));
+      expect(
+        (controller.client as FakeClient).calls
+            .where((c) => c == 'snapshot')
+            .length,
+        greaterThan(0),
+      );
+      await openTools(tester);
+      await tester.tap(find.text('Stop frame recording'));
+      await tester.pump(const Duration(milliseconds: 400));
+    });
+
     testWidgets('session info reports the device and transport', (
       tester,
     ) async {
@@ -270,6 +366,89 @@ void main() {
       await tester.tap(find.text('Stop mouse jiggler'));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
+    });
+  });
+
+  group('session gap fixes', () {
+    late SessionController controller;
+
+    setUp(() async {
+      controller = SessionController(
+        client: FakeClient(),
+        events: FakeEvents(),
+        janus: FakeJanus(),
+        peer: FakePeer(),
+      );
+      controller.typingInterval = Duration.zero;
+      await controller.connect('admin', 'secret');
+      (controller.events as FakeEvents).sent.clear();
+    });
+
+    tearDown(() => controller.dispose());
+
+    test('swapCtrlCmd maps Control to Meta', () {
+      controller.swapCtrlCmd = true;
+      controller.sendKey('ControlLeft', state: true);
+      controller.sendKey('MetaLeft', state: true);
+      final keys = [
+        for (final event in (controller.events as FakeEvents).sent)
+          (event['event'] as Map)['key'] as String,
+      ];
+      expect(keys, ['MetaLeft', 'ControlLeft']);
+    });
+
+    test('bad-link mode sends a press-release pair per key', () {
+      controller.releaseKeysImmediately = true;
+      controller.sendKey('KeyA', state: true);
+      final states = [
+        for (final event in (controller.events as FakeEvents).sent)
+          (event['event'] as Map)['state'],
+      ];
+      expect(states, [true, false]);
+    });
+
+    test('the microphone is published through the peer', () async {
+      await controller.setMicrophoneEnabled(true);
+      expect((controller.peer as FakePeer).microphoneEnabled, isTrue);
+      expect(controller.microphoneEnabled, isTrue);
+    });
+
+    test('uploadMsdImage reads the file and sends its bytes', () async {
+      final dir = Directory.systemTemp.createTempSync('glkvm-upload-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/tools.iso')..writeAsBytesSync([9, 8, 7]);
+      await controller.uploadMsdImage(file.path);
+      final client = controller.client as FakeClient;
+      expect(client.uploaded['tools.iso'], [9, 8, 7]);
+    });
+
+    test('a dropped stream reconnects with backoff', () async {
+      controller.reconnectBaseDelay = const Duration(milliseconds: 10);
+      final client = controller.client as FakeClient;
+      final loginsBefore = client.calls
+          .where((c) => c.startsWith('login'))
+          .length;
+      final janus = controller.janus as FakeJanus;
+      janus.controller.addError(const SocketException('link lost'));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      final loginsAfter = client.calls
+          .where((c) => c.startsWith('login'))
+          .length;
+      expect(loginsAfter, greaterThan(loginsBefore));
+      expect(controller.reconnectAttempt, 1);
+    });
+
+    test('reconnect gives up after the attempt budget', () async {
+      controller.autoReconnect = false;
+      controller.maxReconnectAttempts = 1;
+      controller.reconnectBaseDelay = const Duration(milliseconds: 10);
+      controller.autoReconnect = true;
+      final janus = controller.janus as FakeJanus;
+      janus.controller.addError(const SocketException('one'));
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      janus.controller.addError(const SocketException('two'));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(controller.reconnectAttempt, lessThanOrEqualTo(1));
     });
   });
 }

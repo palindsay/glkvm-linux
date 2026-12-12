@@ -3,6 +3,31 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog, and the project adheres to Semantic Versioning.
 
+## [1.3.0] - 2026-12-12
+
+### Added
+
+- Automatic reconnect with exponential backoff (three attempts) after a
+  dropped stream; manual disconnect disables it.
+- Keyboard options: bad-link mode (immediate press-release) and Ctrl/Command
+  swapping for macOS targets, persisted in settings.
+- Microphone publishing through the WebRTC peer (mic button).
+- Virtual-media upload: a local ISO/IMG can be sent to the device's storage.
+- Clipboard paste in the type-text panel.
+- Frame recording: a JPEG every five seconds under `~/glkvm-recordings/`.
+- Recent devices on the connect screen (last five hosts) with remember-on-
+  connect.
+- Kernel `uploadMsdImage` streaming raw bytes to `/api/msd/write`, plus a
+  binary-body fake server path and test.
+
+### Fixed
+
+- The connect card overflowed on short windows; it now scrolls.
+
+### Changed
+
+- Coverage: kernel 96.1% (124 tests), app 87.9% (142 tests, 16 goldens).
+
 ## [1.2.0] - 2026-12-12
 
 ### Added

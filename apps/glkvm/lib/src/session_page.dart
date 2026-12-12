@@ -25,6 +25,7 @@ class SessionPage extends StatefulWidget {
     this.controller,
     this.rebuild,
     this.settingsDir,
+    this.clipboardReader,
   });
 
   final Uri baseUri;
@@ -41,6 +42,9 @@ class SessionPage extends StatefulWidget {
   /// Directory used to persist macros; defaults to the user config dir.
   final Directory? settingsDir;
 
+  /// Reads the system clipboard; injectable for tests.
+  final Future<String?> Function()? clipboardReader;
+
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
@@ -54,6 +58,10 @@ class _SessionPageState extends State<SessionPage> {
   bool _collapsed = false;
   bool _jiggler = false;
   Timer? _jigglerTimer;
+  bool _recording = false;
+  Timer? _recordTimer;
+  int _recordedFrames = 0;
+  String? _recordDir;
   List<SavedMacro> _macros = const [];
   ConnectionSettings _settings = const ConnectionSettings();
 
@@ -87,6 +95,8 @@ class _SessionPageState extends State<SessionPage> {
     }
     _settings = ConnectionSettings.load(dir: widget.settingsDir);
     _macros = _settings.macros;
+    _controller.releaseKeysImmediately = _settings.releaseKeysImmediately;
+    _controller.swapCtrlCmd = _settings.swapCtrlCmd;
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
     _frameReportTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -141,6 +151,7 @@ class _SessionPageState extends State<SessionPage> {
     SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
     _frameReportTimer?.cancel();
     _jigglerTimer?.cancel();
+    _recordTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
@@ -281,6 +292,16 @@ class _SessionPageState extends State<SessionPage> {
               key: const Key('mouse-mode-button'),
             ),
             _toolbarButton(
+              _controller.microphoneEnabled
+                  ? 'Mute microphone'
+                  : 'Microphone (press to speak)',
+              _controller.microphoneEnabled ? Icons.mic_off : Icons.mic,
+              () => _controller.setMicrophoneEnabled(
+                !_controller.microphoneEnabled,
+              ),
+              key: const Key('mic-button'),
+            ),
+            _toolbarButton(
               'Virtual media',
               Icons.album,
               _openMsd,
@@ -312,6 +333,10 @@ class _SessionPageState extends State<SessionPage> {
             _openPaste();
           case 'jiggler':
             _toggleJiggler();
+          case 'keyboard':
+            _openKeyboardOptions();
+          case 'record':
+            _toggleRecording();
           case 'info':
             _openInfo();
         }
@@ -349,6 +374,24 @@ class _SessionPageState extends State<SessionPage> {
             title: Text(
               _jiggler ? 'Stop mouse jiggler' : 'Start mouse jiggler',
             ),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'keyboard',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.keyboard),
+            title: Text('Keyboard options'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'record',
+          child: ListTile(
+            dense: true,
+            leading: Icon(
+              _recording ? Icons.stop_circle : Icons.fiber_manual_record,
+            ),
+            title: Text(_recording ? 'Stop frame recording' : 'Record frames'),
           ),
         ),
         const PopupMenuItem(
@@ -437,7 +480,10 @@ class _SessionPageState extends State<SessionPage> {
   Future<void> _openPaste() async {
     await showDialog<void>(
       context: context,
-      builder: (_) => PasteTextDialog(onSend: _controller.typeText),
+      builder: (_) => PasteTextDialog(
+        onSend: _controller.typeText,
+        clipboardReader: widget.clipboardReader ?? readSystemClipboard,
+      ),
     );
   }
 
@@ -481,6 +527,67 @@ class _SessionPageState extends State<SessionPage> {
     _settings.save(dir: widget.settingsDir);
   }
 
+  Future<void> _openKeyboardOptions() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => KeyboardOptionsDialog(
+        releaseKeysImmediately: _controller.releaseKeysImmediately,
+        swapCtrlCmd: _controller.swapCtrlCmd,
+        onChanged: ({required releaseKeysImmediately, required swapCtrlCmd}) {
+          setState(() {
+            _controller.releaseKeysImmediately = releaseKeysImmediately;
+            _controller.swapCtrlCmd = swapCtrlCmd;
+          });
+          _settings = _settings.copyWith(
+            releaseKeysImmediately: releaseKeysImmediately,
+            swapCtrlCmd: swapCtrlCmd,
+          );
+          _settings.save(dir: widget.settingsDir);
+        },
+      ),
+    );
+  }
+
+  /// Captures one JPEG every [frameRecordInterval] into a session folder, so a
+  /// remote boot or BIOS session can be reviewed afterwards.
+  void _toggleRecording() {
+    if (_recording) {
+      _recordTimer?.cancel();
+      setState(() => _recording = false);
+      _controller.onLog('Frame recording stopped: $_recordedFrames frames');
+      return;
+    }
+    final home = Platform.environment['HOME'] ?? '.';
+    final stamp = DateTime.now()
+        .toIso8601String()
+        .replaceAll(RegExp(r'[:.]'), '-')
+        .substring(0, 19);
+    _recordDir = '$home/glkvm-recordings/$stamp';
+    _recordedFrames = 0;
+    setState(() => _recording = true);
+    try {
+      Directory(_recordDir!).createSync(recursive: true);
+    } catch (error) {
+      _controller.onLog('Recording folder unavailable: $error');
+    }
+    _controller.onLog('Frame recording started: $_recordDir');
+    _recordTimer?.cancel();
+    _recordTimer = Timer.periodic(frameRecordInterval, (_) async {
+      try {
+        _recordedFrames++;
+        await _controller.saveScreenshot(
+          '$_recordDir/frame-${_recordedFrames.toString().padLeft(4, '0')}.jpg',
+        );
+        if (mounted) setState(() {});
+      } catch (error) {
+        _controller.onLog('Frame capture failed: $error');
+      }
+    });
+  }
+
+  /// Snapshot interval for frame recording; tests shorten it.
+  Duration frameRecordInterval = const Duration(seconds: 5);
+
   Future<void> _openInfo() async {
     final info = _controller.info;
     final streamer = _controller.streamerState;
@@ -513,6 +620,7 @@ class _SessionPageState extends State<SessionPage> {
   void _toggleJiggler() {
     setState(() => _jiggler = !_jiggler);
     _jigglerTimer?.cancel();
+    _recordTimer?.cancel();
     if (!_jiggler) return;
     _controller.onLog('Mouse jiggler started');
     _jigglerTimer = Timer.periodic(jigglerInterval, (_) {
@@ -770,6 +878,33 @@ class _MsdDialogState extends State<_MsdDialog> {
   MsdState? _state;
   bool _loading = true;
   String? _error;
+  final _uploadPath = TextEditingController();
+  bool _uploading = false;
+  String? _uploadError;
+
+  @override
+  void dispose() {
+    _uploadPath.dispose();
+    super.dispose();
+  }
+
+  Future<void> _upload() async {
+    final path = _uploadPath.text.trim();
+    if (path.isEmpty) return;
+    setState(() {
+      _uploading = true;
+      _uploadError = null;
+    });
+    try {
+      await widget.controller.uploadMsdImage(path);
+      await _load();
+      if (mounted) setState(() => _uploadPath.clear());
+    } catch (error) {
+      if (mounted) setState(() => _uploadError = '$error');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
 
   @override
   void initState() {
@@ -838,6 +973,50 @@ class _MsdDialogState extends State<_MsdDialog> {
                       ),
                     ),
                   const Divider(),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('msd-upload-path'),
+                          controller: _uploadPath,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            hintText:
+                                'Local image path (e.g. ~/isos/tools.iso)',
+                          ),
+                          onSubmitted: (_) => _upload(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        key: const Key('msd-upload-button'),
+                        onPressed: _uploading ? null : _upload,
+                        icon: _uploading
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.upload_file),
+                        label: const Text('Upload'),
+                      ),
+                    ],
+                  ),
+                  if (_uploadError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        _uploadError!,
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
                   Expanded(
                     child: state.images.isEmpty
                         ? const Center(child: Text('No images on the device'))

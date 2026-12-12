@@ -152,6 +152,37 @@ class KvmdClient {
     await _request('POST', '/api/msd/remove', query: {'image': image});
   }
 
+  /// `/api/msd/write?image=<name>` - upload raw image bytes to the device's
+  /// storage. kvmd expects the body as a binary stream, not multipart.
+  Future<void> uploadMsdImage(String image, List<int> bytes) async {
+    final response = await _send(
+      'POST',
+      '/api/msd/write',
+      query: {'image': image},
+      rawBody: bytes,
+      contentType: ContentType('application', 'octet-stream'),
+      authenticated: true,
+      accept: 'application/json',
+    );
+    final text = utf8.decode(await _readBody(response));
+    Map<String, dynamic> json;
+    try {
+      json = jsonDecode(text) as Map<String, dynamic>;
+    } on FormatException {
+      throw KvmdException(
+        'Malformed response from /api/msd/write',
+        statusCode: response.statusCode,
+      );
+    }
+    if (json['ok'] != true) {
+      final error = json['error'];
+      throw KvmdException(
+        error is String ? error : 'Upload failed',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
   /// `/api/msd/write_remote?url=<url>` - attach a remote image by URL.
   Future<void> msdWriteRemote(String url) async {
     await _request('POST', '/api/msd/write_remote', query: {'url': url});
@@ -268,6 +299,7 @@ class KvmdClient {
     String path, {
     Map<String, String>? query,
     String? body,
+    List<int>? rawBody,
     ContentType? contentType,
     required bool authenticated,
     String? accept,
@@ -293,7 +325,10 @@ class KvmdClient {
       // accepts both forms.
       request.headers.set('token', _token!);
     }
-    if (body != null) {
+    if (rawBody != null) {
+      request.contentLength = rawBody.length;
+      request.add(rawBody);
+    } else if (body != null) {
       final bytes = utf8.encode(body);
       request.contentLength = bytes.length;
       request.add(bytes);

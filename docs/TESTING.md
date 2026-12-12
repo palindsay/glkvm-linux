@@ -14,7 +14,7 @@ runs the format gate, both analyzers, kernel tests with coverage, app tests
 datachannel integration test, the release build and a headless launch
 screenshot. CI runs the same steps on every push to `main`.
 
-## Kernel coverage (96.8%, 929/960 lines)
+## Kernel coverage (96.1%, 938/976 lines)
 
 | file | coverage |
 |---|---|
@@ -31,13 +31,13 @@ screenshot. CI runs the same steps on every push to `main`.
 | `janus/janus_signaling.dart` | 93.9% |
 | `discovery/subnet.dart` | 90.2% |
 | `hid/keyboard_actions.dart` | 100% |
-| **total** | **96.8%** |
+| **total** | **96.1%** |
 
 The remainder is `toString()` helpers, timeout branches that need a silent
 network, and four lines of `NetworkInterface.list` in `localSubnets` (the only
 dart:io call the tests cannot fake).
 
-## Kernel tests (123)
+## Kernel tests (124)
 
 Socket-level against real local servers, not mocked HTTP stacks:
 
@@ -63,7 +63,7 @@ Socket-level against real local servers, not mocked HTTP stacks:
   -> A -> TXT, missing records, duplicate services, lookup failures), merge and
   deduplication between mDNS and scan.
 
-## App tests (125, including 14 visual-regression goldens)
+## App tests (142, including 16 visual-regression goldens)
 
 - Session controller: auth, info, state channel, Janus start/watch, offer
   answer, candidates, HID routing, device state events, ATX and format changes,
@@ -75,12 +75,14 @@ Socket-level against real local servers, not mocked HTTP stacks:
   reconnect, error rendering, toolbar collapse/expand, power confirmation,
   send-keys panel (predefined and custom chords, validation), paste/type text,
   macros (add, send, delete, persistence, invalid rejection), session info,
-  mouse jiggler start/stop.
+  mouse jiggler start/stop, microphone toggle, keyboard options (bad-link,
+  Ctrl/Cmd swap) with persistence, virtual-media upload, clipboard paste,
+  frame recording.
 - Input surface: pointer down/up/scroll, key press/release, release on focus
   loss, non-interactive mode.
 - Connect page: validation, host normalization, 2FA field formatting and
   password combination, persisted host/user (never the password), scan
-  prefill, cloud navigation.
+  prefill, cloud navigation, recent-host chips and remember-on-connect.
 - Cloud page: login, device list, relay lookup, device password dialog,
   two-factor prompt (submit and cancel), offline and malformed devices.
 - Discovery page: list rendering, selection, empty and error states, refresh,
@@ -90,8 +92,8 @@ Socket-level against real local servers, not mocked HTTP stacks:
 - Visual regression: goldens for the connect page (clean and validation error),
   discovery page (devices and empty), session page (full and collapsed toolbar),
   virtual-media dialog, send-keys dialog, macros dialog, type-text dialog,
-  session-info dialog, power confirmation, cloud two-factor dialog and cloud
-  device list. Regenerate after an intentional UI
+  session-info dialog, power confirmation, keyboard options, recent-host
+  connect screen, cloud two-factor dialog and cloud device list. Regenerate after an intentional UI
   change with `make goldens`.
 
 ## Integration test (real Linux engine)
@@ -142,6 +144,8 @@ absolute move, 1.5 us for the JSON fallback.
 
 ## Known gaps
 
+- Microphone publishing depends on gateway renegotiation; only the track
+  enable/disable path is unit-tested, real capture needs hardware.
 - No physical GL-RM1 on the development host: real H.264 decode, fps, latency
   and audio are not measured here.
 - mDNS browse has not run against a real device; it degrades to an empty list.

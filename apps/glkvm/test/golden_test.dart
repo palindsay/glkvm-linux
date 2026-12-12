@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Phil Lindsay
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glkvm/src/cloud_page.dart';
 import 'package:glkvm/src/connect_page.dart';
 import 'package:glkvm/src/discovery_page.dart';
 import 'package:glkvm/src/session/session_controller.dart';
+import 'package:glkvm/src/settings.dart';
 import 'package:glkvm/src/session_page.dart';
 import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -345,6 +348,34 @@ void main() {
     await expectLater(
       find.byType(AlertDialog),
       matchesGoldenFile('goldens/power_confirm_dialog.png'),
+    );
+  });
+
+  testWidgets('connect page with recent hosts', (tester) async {
+    await setSurface(tester);
+    final dir = Directory.systemTemp.createTempSync('glkvm-golden-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const ConnectionSettings(recentHosts: ['192.168.8.50', 'glkvm.lan'])
+        .save(dir: dir);
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(settingsDir: dir)));
+    await tester.pump();
+    await expectLater(
+      find.byType(ConnectPage),
+      matchesGoldenFile('goldens/connect_page_recent.png'),
+    );
+  });
+
+  testWidgets('keyboard options dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await openTools(tester);
+    await tester.tap(find.text('Keyboard options'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/keyboard_options_dialog.png'),
     );
   });
 }

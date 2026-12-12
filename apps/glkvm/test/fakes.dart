@@ -92,6 +92,14 @@ class FakeClient implements KvmdClient {
   Future<void> setMsdEnabled(bool enabled) async =>
       calls.add('msdEnabled:$enabled');
 
+  final uploaded = <String, List<int>>{};
+
+  @override
+  Future<void> uploadMsdImage(String image, List<int> bytes) async {
+    uploaded[image] = bytes;
+    calls.add('uploadMsdImage:$image');
+  }
+
   @override
   Future<void> msdRemove(String image) async => calls.add('msdRemove:$image');
 
@@ -99,7 +107,10 @@ class FakeClient implements KvmdClient {
   Future<bool> isAuthenticated() async => true;
 
   @override
-  Future<List<int>> snapshot() async => [1, 2, 3];
+  Future<List<int>> snapshot() async {
+    calls.add('snapshot');
+    return [1, 2, 3];
+  }
 
   @override
   Uri get wsUri => Uri.parse('ws://device.local/api/ws');
@@ -286,6 +297,12 @@ class FakePeer implements VideoPeer {
 
   @override
   Future<void> setAudioMuted(bool muted) async => audioMuted = muted;
+
+  bool microphoneEnabled = false;
+
+  @override
+  Future<void> setMicrophoneEnabled(bool enabled) async =>
+      microphoneEnabled = enabled;
 
   @override
   bool get hidChannelOpen => hidOpen;

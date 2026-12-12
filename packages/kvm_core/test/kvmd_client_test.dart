@@ -189,4 +189,14 @@ void main() {
     expect(streamer.fps, 30.0);
     expect(const HidState(online: true, busy: true).usable, isFalse);
   });
+
+  test('uploadMsdImage streams the bytes and checks the envelope', () async {
+    final client = KvmdClient(server.baseUri);
+    await client.login('admin', 'secret');
+    await client.uploadMsdImage('tools.iso', [0, 1, 2, 255]);
+    final request = server.requests.last;
+    expect(request.path, '/api/msd/write');
+    expect(request.query['image'], 'tools.iso');
+    expect(request.bytes, [0, 1, 2, 255]);
+  });
 }

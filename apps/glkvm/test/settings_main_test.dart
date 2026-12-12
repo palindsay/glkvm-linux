@@ -41,7 +41,14 @@ void main() {
 
       final raw = File('${dir.path}/settings.json').readAsStringSync();
       final json = jsonDecode(raw) as Map<String, dynamic>;
-      expect(json.keys.toSet(), {'host', 'user', 'macros'});
+      expect(json.keys.toSet(), {
+        'host',
+        'user',
+        'macros',
+        'releaseKeysImmediately',
+        'swapCtrlCmd',
+        'recentHosts',
+      });
     });
 
     test('corrupt files fall back to defaults', () {
@@ -106,5 +113,29 @@ void main() {
       expect(ConnectTarget.parse('u:p@'), isNull);
       expect(ConnectTarget.parse('user@host'), isNull);
     });
+  });
+
+  test('keyboard preferences and recent hosts round-trip', () {
+    final dir = Directory.systemTemp.createTempSync('glkvm-prefs-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final settings = const ConnectionSettings()
+        .copyWith(releaseKeysImmediately: true, swapCtrlCmd: true)
+        .withRecentHost('a.local')
+        .withRecentHost('b.local')
+        .withRecentHost('a.local');
+    settings.save(dir: dir);
+    final loaded = ConnectionSettings.load(dir: dir);
+    expect(loaded.releaseKeysImmediately, isTrue);
+    expect(loaded.swapCtrlCmd, isTrue);
+    expect(loaded.recentHosts, ['a.local', 'b.local']);
+  });
+
+  test('recent hosts are capped at five', () {
+    var settings = const ConnectionSettings();
+    for (var i = 0; i < 8; i++) {
+      settings = settings.withRecentHost('host$i');
+    }
+    expect(settings.recentHosts, hasLength(5));
+    expect(settings.recentHosts.first, 'host7');
   });
 }

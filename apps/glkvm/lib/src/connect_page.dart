@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Phil Lindsay
 
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +20,7 @@ class ConnectPage extends StatefulWidget {
     this.initialHost,
     this.initialUser,
     this.discoveryRunner,
+    this.settingsDir,
   });
 
   /// Overrides the persisted settings; used by tests so a developer's saved
@@ -27,6 +30,9 @@ class ConnectPage extends StatefulWidget {
 
   /// Overrides local discovery; tests must not touch the network.
   final DiscoveryRunner? discoveryRunner;
+
+  /// Directory used to persist settings; defaults to the user config dir.
+  final Directory? settingsDir;
 
   @override
   State<ConnectPage> createState() => _ConnectPageState();
@@ -39,16 +45,24 @@ class _ConnectPageState extends State<ConnectPage> {
   final _password = TextEditingController();
   final _twoFactor = TextEditingController();
   bool _obscure = true;
+  late ConnectionSettings _settings;
 
   @override
   void initState() {
     super.initState();
+    final stored = ConnectionSettings.load(dir: widget.settingsDir);
     final settings = (widget.initialHost == null && widget.initialUser == null)
-        ? ConnectionSettings.load()
+        ? stored
         : ConnectionSettings(
             host: widget.initialHost ?? '',
             user: widget.initialUser ?? 'admin',
+            macros: stored.macros,
+            releaseKeysImmediately: stored.releaseKeysImmediately,
+            swapCtrlCmd: stored.swapCtrlCmd,
+            // Test overrides must not depend on the developer's saved history.
+            recentHosts: const [],
           );
+    _settings = settings;
     _host = TextEditingController(text: settings.host);
     _user = TextEditingController(text: settings.user);
   }
@@ -90,11 +104,10 @@ class _ConnectPageState extends State<ConnectPage> {
 
   void _connect() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final settings = ConnectionSettings(
-      host: _host.text.trim(),
-      user: _user.text.trim(),
-    );
-    settings.save();
+    _settings = _settings
+        .withRecentHost(_host.text.trim())
+        .copyWith(host: _host.text.trim(), user: _user.text.trim());
+    _settings.save(dir: widget.settingsDir);
     Uri base;
     try {
       base = _normalizeHost(_host.text);
@@ -135,118 +148,142 @@ class _ConnectPageState extends State<ConnectPage> {
             margin: const EdgeInsets.all(24),
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.desktop_windows_outlined,
-                          size: 28,
-                          color: theme.colorScheme.primary,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'GLKVM for Linux',
-                            style: theme.textTheme.titleLarge,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.desktop_windows_outlined,
+                            size: 28,
+                            color: theme.colorScheme.primary,
                           ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'GLKVM for Linux',
+                              style: theme.textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Connect directly to a GL.iNet KVM device on your network.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      if (_settings.recentHosts.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final host in _settings.recentHosts)
+                              ActionChip(
+                                key: Key('recent-$host'),
+                                avatar: const Icon(Icons.history, size: 16),
+                                label: Text(host),
+                                onPressed: () =>
+                                    setState(() => _host.text = host),
+                              ),
+                          ],
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Connect directly to a GL.iNet KVM device on your network.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 24),
-                    TextFormField(
-                      key: const Key('host-field'),
-                      controller: _host,
-                      decoration: const InputDecoration(
-                        labelText: 'Device address',
-                        hintText: '192.168.1.50',
-                        border: OutlineInputBorder(),
+                      const SizedBox(height: 24),
+                      TextFormField(
+                        key: const Key('host-field'),
+                        controller: _host,
+                        decoration: const InputDecoration(
+                          labelText: 'Device address',
+                          hintText: '192.168.1.50',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: _validateHost,
+                        onFieldSubmitted: (_) => _connect(),
                       ),
-                      validator: _validateHost,
-                      onFieldSubmitted: (_) => _connect(),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('user-field'),
-                      controller: _user,
-                      decoration: const InputDecoration(
-                        labelText: 'User',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('password-field'),
-                      controller: _password,
-                      obscureText: _obscure,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        border: const OutlineInputBorder(),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscure ? Icons.visibility_off : Icons.visibility,
-                          ),
-                          onPressed: () => setState(() => _obscure = !_obscure),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        key: const Key('user-field'),
+                        controller: _user,
+                        decoration: const InputDecoration(
+                          labelText: 'User',
+                          border: OutlineInputBorder(),
                         ),
                       ),
-                      onFieldSubmitted: (_) => _connect(),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('twofa-field'),
-                      controller: _twoFactor,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      decoration: const InputDecoration(
-                        labelText: '2FA code (optional)',
-                        hintText: '123456',
-                        border: OutlineInputBorder(),
-                        counterText: '',
-                      ),
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onFieldSubmitted: (_) => _connect(),
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      key: const Key('connect-button'),
-                      onPressed: _connect,
-                      icon: const Icon(Icons.link),
-                      label: const Text('Connect'),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const Key('scan-button'),
-                            onPressed: _discover,
-                            icon: const Icon(Icons.radar),
-                            label: const Text('Scan network'),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        key: const Key('password-field'),
+                        controller: _password,
+                        obscureText: _obscure,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      key: const Key('cloud-button'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const CloudPage(),
-                        ),
+                        onFieldSubmitted: (_) => _connect(),
                       ),
-                      icon: const Icon(Icons.cloud_outlined),
-                      label: const Text('Sign in with GL account'),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        key: const Key('twofa-field'),
+                        controller: _twoFactor,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        decoration: const InputDecoration(
+                          labelText: '2FA code (optional)',
+                          hintText: '123456',
+                          border: OutlineInputBorder(),
+                          counterText: '',
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        onFieldSubmitted: (_) => _connect(),
+                      ),
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        key: const Key('connect-button'),
+                        onPressed: _connect,
+                        icon: const Icon(Icons.link),
+                        label: const Text('Connect'),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const Key('scan-button'),
+                              onPressed: _discover,
+                              icon: const Icon(Icons.radar),
+                              label: const Text('Scan network'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        key: const Key('cloud-button'),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const CloudPage(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.cloud_outlined),
+                        label: const Text('Sign in with GL account'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

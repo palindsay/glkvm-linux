@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Phil Lindsay
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glkvm/src/cloud_page.dart';
 import 'package:glkvm/src/connect_page.dart';
@@ -110,5 +112,44 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byType(SessionPage), findsOneWidget);
+  });
+
+  testWidgets('recent hosts are listed and fill the address field', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('glkvm-recent-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const ConnectionSettings(recentHosts: ['192.168.8.50', 'glkvm.lan'])
+        .save(dir: dir);
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(settingsDir: dir)));
+    await tester.pump();
+    expect(find.byKey(const Key('recent-192.168.8.50')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('recent-glkvm.lan')));
+    await tester.pump();
+    final field = tester.widget<TextFormField>(
+      find.byKey(const Key('host-field')),
+    );
+    expect(field.controller?.text, 'glkvm.lan');
+  });
+
+  testWidgets('a successful connect is remembered in the recent list', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final dir = Directory.systemTemp.createTempSync('glkvm-recent2-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    await tester.pumpWidget(MaterialApp(home: ConnectPage(settingsDir: dir)));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('host-field')), '10.0.0.5');
+    await tester.enterText(find.byKey(const Key('password-field')), 'secret');
+    await tester.tap(find.byKey(const Key('connect-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(ConnectionSettings.load(dir: dir).recentHosts, ['10.0.0.5']);
   });
 }

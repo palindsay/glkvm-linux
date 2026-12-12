@@ -3,6 +3,8 @@
 
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -193,12 +195,24 @@ class _ShortcutPanelState extends State<ShortcutPanel> {
 
 /// Paste panel: sends a block of text to the target as keystrokes.
 class PasteTextDialog extends StatefulWidget {
-  const PasteTextDialog({super.key, required this.onSend});
+  const PasteTextDialog({
+    super.key,
+    required this.onSend,
+    this.clipboardReader,
+  });
 
   final void Function(String text) onSend;
 
+  /// Reads the system clipboard; injectable for tests.
+  final Future<String?> Function()? clipboardReader;
+
   @override
   State<PasteTextDialog> createState() => _PasteTextDialogState();
+}
+
+Future<String?> readSystemClipboard() async {
+  final data = await Clipboard.getData(Clipboard.kTextPlain);
+  return data?.text;
 }
 
 class _PasteTextDialogState extends State<PasteTextDialog> {
@@ -231,6 +245,22 @@ class _PasteTextDialogState extends State<PasteTextDialog> {
               'Hardware KVM: the text is typed as keystrokes, not pasted from a '
               'shared clipboard. Non-ASCII characters are skipped.',
               style: TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const Key('paste-from-clipboard'),
+                onPressed: () async {
+                  final text =
+                      await (widget.clipboardReader ?? readSystemClipboard)();
+                  if (text != null && text.isNotEmpty) {
+                    _controller.text = text;
+                  }
+                },
+                icon: const Icon(Icons.content_paste_search),
+                label: const Text('Paste from clipboard'),
+              ),
             ),
             const SizedBox(height: 12),
             Expanded(
@@ -499,6 +529,85 @@ class SessionInfoDialog extends StatelessWidget {
               decodeMillis == null
                   ? null
                   : '${decodeMillis!.toStringAsFixed(1)} ms/frame',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Keyboard behaviour options for the target, mirroring the GL.iNet console:
+/// bad-link mode and Ctrl/Cmd swapping.
+class KeyboardOptionsDialog extends StatefulWidget {
+  const KeyboardOptionsDialog({
+    super.key,
+    required this.releaseKeysImmediately,
+    required this.swapCtrlCmd,
+    required this.onChanged,
+  });
+
+  final bool releaseKeysImmediately;
+  final bool swapCtrlCmd;
+  final void Function({
+    required bool releaseKeysImmediately,
+    required bool swapCtrlCmd,
+  })
+  onChanged;
+
+  @override
+  State<KeyboardOptionsDialog> createState() => _KeyboardOptionsDialogState();
+}
+
+class _KeyboardOptionsDialogState extends State<KeyboardOptionsDialog> {
+  late bool _release = widget.releaseKeysImmediately;
+  late bool _swap = widget.swapCtrlCmd;
+
+  void _apply() =>
+      widget.onChanged(releaseKeysImmediately: _release, swapCtrlCmd: _swap);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Keyboard options'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              key: const Key('bad-link-switch'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Bad-link mode'),
+              subtitle: const Text(
+                'Send each key as an immediate press-release so a lossy link '
+                'cannot leave keys stuck down.',
+              ),
+              value: _release,
+              onChanged: (value) {
+                setState(() => _release = value);
+                _apply();
+              },
+            ),
+            SwitchListTile(
+              key: const Key('swap-ctrl-cmd-switch'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Swap Ctrl and Command'),
+              subtitle: const Text(
+                'For macOS targets driven from a PC keyboard.',
+              ),
+              value: _swap,
+              onChanged: (value) {
+                setState(() => _swap = value);
+                _apply();
+              },
             ),
           ],
         ),

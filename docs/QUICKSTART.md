@@ -14,8 +14,8 @@ them).
 2. Unpack and install per user (no root):
 
    ```bash
-   tar xzf glkvm-1.2.0-linux-x86_64.tar.gz
-   cd glkvm-1.2.0-linux-x86_64
+   tar xzf glkvm-1.3.0-linux-x86_64.tar.gz
+   cd glkvm-1.3.0-linux-x86_64
    ./install.sh
    ```
 
@@ -38,6 +38,16 @@ Then:
   `~/.config/glkvm-linux/settings.json` next to the host and user name.
 - **Hide the toolbar**: the chevron on the left collapses it; the arrow at the
   top brings it back.
+- **Recover a dropped session**: it reconnects on its own up to three times. If
+  it gives up, use Reconnect.
+- **Keyboard quirks**: the wrench menu has bad-link mode (no stuck keys on a
+  lossy link) and Ctrl/Command swapping for macOS targets.
+- **Microphone**: the mic button publishes your local audio when the device
+  supports it.
+- **Upload an image**: in Virtual media, type the local path of an ISO/IMG and
+  press Upload.
+- **Record frames**: the wrench menu captures one JPEG every five seconds into
+  `~/glkvm-recordings/`.
 
 Nothing is stored except the host and user name, in
 `~/.config/glkvm-linux/settings.json`.

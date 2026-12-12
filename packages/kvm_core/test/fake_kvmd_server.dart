@@ -49,7 +49,11 @@ class FakeKvmdServer {
 
   void _listen() {
     _server.listen((request) async {
-      final body = await utf8.decoder.bind(request).join();
+      final bytes = await request.fold<List<int>>(
+        <int>[],
+        (all, chunk) => all..addAll(chunk),
+      );
+      final body = utf8.decode(bytes, allowMalformed: true);
       requests.add(
         RecordedRequest(
           method: request.method,
@@ -57,6 +61,7 @@ class FakeKvmdServer {
           query: request.uri.queryParameters,
           headers: request.headers,
           body: body,
+          bytes: bytes,
         ),
       );
       final path = request.uri.path;
@@ -89,6 +94,8 @@ class FakeKvmdServer {
         } else {
           request.response.write(jsonEncode(info));
         }
+      } else if (path == '/api/msd/write') {
+        request.response.write(jsonEncode({'ok': true, 'result': {}}));
       } else if (path == '/api/msd') {
         request.response.write(
           jsonEncode({
@@ -134,11 +141,13 @@ class RecordedRequest {
     required this.query,
     required this.headers,
     required this.body,
+    this.bytes = const [],
   });
 
   final String method;
   final String path;
   final Map<String, String> query;
   final HttpHeaders headers;
+  final List<int> bytes;
   final String body;
 }

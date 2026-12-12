@@ -42,6 +42,18 @@ developers.
   and live stream health.
 - **Mouse jiggler**: nudges the pointer periodically so the target does not
   idle-lock during long installs.
+- **Resilience**: the session reconnects automatically with backoff after a
+  dropped stream (three attempts, doubling delays) unless you disconnect.
+- **Keyboard behaviour**: bad-link mode (immediate press-release) and Ctrl/Cmd
+  swapping for macOS targets, persisted in settings.
+- **Microphone**: publish local audio to the target where the gateway supports
+  renegotiation.
+- **Virtual-media upload**: send a local ISO/IMG to the device's storage from
+  the virtual-media panel.
+- **Frame recording**: capture a JPEG every five seconds into
+  `~/glkvm-recordings/<timestamp>/` for BIOS or boot evidence.
+- **Recent devices**: the last five hosts are offered as chips on the connect
+  screen.
 - **Audio and mouse modes**: mute/unmute the remote machine's audio and switch
   the HID gadget between absolute and relative mouse output for games.
 - **Video and performance**: GPU external-texture rendering through Impeller,
@@ -70,8 +82,8 @@ Download or build `dist/glkvm-<version>-linux-x86_64.tar.gz`:
 
 ```bash
 ./tool/package.sh
-tar xzf dist/glkvm-1.2.0-linux-x86_64.tar.gz
-cd glkvm-1.2.0-linux-x86_64 && ./install.sh   # per-user install, no root
+tar xzf dist/glkvm-1.3.0-linux-x86_64.tar.gz
+cd glkvm-1.3.0-linux-x86_64 && ./install.sh   # per-user install, no root
 glkvm
 ```
 

@@ -62,7 +62,11 @@ The dependency direction is one-way: `apps/glkvm` depends on `kvm_core`;
    `textKeyEvents`, so chords and typed text are pure functions over
    `KeyboardEvent.code` identifiers; the session controller only frames them.
    Macros persist through `ConnectionSettings`.
-8. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
+8. **Resilience and keyboard behaviour**: dropped signaling schedules a
+   reconnect with exponential backoff (bounded attempts); bad-link mode and
+   Ctrl/Cmd swapping are applied inside `sendKey` so every input path honours
+   them. Keyboard preferences persist with the connection settings.
+9. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
    `set_connected`), relative mouse (`/api/hid/set_params mouse_output`) and
    audio mute (received audio track `enabled`) are driven from the session
    controller and surfaced in the toolbar.

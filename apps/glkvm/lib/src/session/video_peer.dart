@@ -35,6 +35,13 @@ abstract class VideoPeer {
   /// gateway keeps sending, so unmuting does not need a new negotiation.
   Future<void> setAudioMuted(bool muted);
 
+  /// Enables or disables publishing the local microphone to the target.
+  ///
+  /// Implementations capture an audio-only stream and add its track to the peer
+  /// connection; the gateway must support renegotiation for the track to reach
+  /// the target.
+  Future<void> setMicrophoneEnabled(bool enabled);
+
   /// Whether the HID data channel is currently open.
   bool get hidChannelOpen;
 
