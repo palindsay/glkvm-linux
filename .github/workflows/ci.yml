@@ -37,6 +37,13 @@ jobs:
       - name: App tests
         run: cd apps/glkvm && flutter test
 
+      - name: WebRTC datachannel integration test
+        run: |
+          cd apps/glkvm
+          Xvfb :98 -screen 0 1280x800x24 &
+          sleep 2
+          DISPLAY=:98 flutter test integration_test/hid_channel_test.dart -d linux
+
       - name: Release build
         run: cd apps/glkvm && flutter build linux --release
 

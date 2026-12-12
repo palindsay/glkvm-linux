@@ -42,7 +42,7 @@ mocks, so the HTTP and WebSocket code paths actually execute:
   parsing across envelope shapes, relay URL resolution, missing URL, non-JSON
   responses.
 
-## App tests (44)
+## App tests (47)
 
 - `session_controller_test.dart` - orchestration against injected fakes: auth,
   info, state channel, Janus start/watch, offer answer, candidate trickle, HID
@@ -63,6 +63,27 @@ mocks, so the HTTP and WebSocket code paths actually execute:
   immediate flush on click, dispose dropping pending state (fake clock).
 - `autoconnect_test.dart` - `GLKVM_AUTOCONNECT` parsing: scheme, port, colon in
   password, malformed inputs.
+- `widget_test.dart` - connect form fields (host/user/password/2FA), host
+  validation, digit-only 2FA formatting capped at six, `combinePassword`.
+
+## Integration test (real Linux engine)
+
+`integration_test/hid_channel_test.dart` runs on the actual desktop engine, not
+the Dart VM, and proves the HID transport the unit tests cannot:
+
+```bash
+cd apps/glkvm
+Xvfb :98 -screen 0 1280x800x24 &
+DISPLAY=:98 flutter test integration_test/hid_channel_test.dart -d linux
+```
+
+It creates two loopback peer connections with the same pre-negotiated channel
+parameters the client uses (`negotiated: true`, `id: 1`, `ordered: true`), opens
+the channel, and asserts that binary HID frames arrive byte-for-byte. Result on
+this host: passed.
+
+2FA is implemented the way kvmd does it: the six-digit code is appended to the
+password (`combinePassword`), so no separate endpoint is needed.
 - `session_page_test.dart` also covers: held keys released on unmount, immersive
   mode keeping an exit affordance, and Reconnect building a fresh controller
   with the same credentials.

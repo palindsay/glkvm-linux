@@ -2,6 +2,9 @@
 
 ## Requirements
 
+Runtime: GTK 3, Mesa (EGL/OpenGL for the Impeller rasterizer) and `libpulse0`
+(linked by libwebrtc for audio; present on any desktop install).
+
 - Linux x86_64 with GTK 3 (any current desktop distribution)
 - For building: Flutter 3.50+ with Linux desktop support, clang, cmake,
   ninja, pkg-config, libgtk-3-dev, and libpulse-dev (optional; only needed for
@@ -42,6 +45,12 @@ flutter build linux --release
 
 For remote access, use **Sign in with GL account**, pick a bound device and
 enter that device's kvmd password when prompted.
+
+## 2FA devices
+
+If the device has 2FA enabled, enter the six-digit code in the "2FA code
+(optional)" field; the client appends it to the password exactly as the vendor
+web UI does.
 
 ## Unattended start
 

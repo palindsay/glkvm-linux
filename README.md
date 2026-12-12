@@ -66,6 +66,9 @@ The client is built for interactive work, not just viewing:
 - Audio is negotiated with the gateway so the remote machine's sound reaches
   libwebrtc's audio device on the host.
 
+2FA devices are supported: the six-digit code goes in its own field and is
+appended to the password the way kvmd expects.
+
 Set `GLKVM_AUTOCONNECT=user:pass@host:port` to skip the connect page and open a
 session directly (used by CI and kiosks).
 

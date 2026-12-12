@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cloud_page.dart';
@@ -23,6 +24,7 @@ class _ConnectPageState extends State<ConnectPage> {
   late final TextEditingController _host;
   late final TextEditingController _user;
   final _password = TextEditingController();
+  final _twoFactor = TextEditingController();
   bool _obscure = true;
 
   @override
@@ -43,8 +45,15 @@ class _ConnectPageState extends State<ConnectPage> {
     _host.dispose();
     _user.dispose();
     _password.dispose();
+    _twoFactor.dispose();
     super.dispose();
   }
+
+  /// The device expects the TOTP code appended to the password when 2FA is
+  /// enabled (kvmd `glweb.js` concatenates it before POSTing to
+  /// `/api/auth/login`).
+  String get _effectivePassword =>
+      combinePassword(_password.text, _twoFactor.text);
 
   String? _validateHost(String? value) {
     final raw = value?.trim() ?? '';
@@ -86,7 +95,7 @@ class _ConnectPageState extends State<ConnectPage> {
         builder: (_) => SessionPage(
           baseUri: base,
           user: _user.text.trim(),
-          password: _password.text,
+          password: _effectivePassword,
         ),
       ),
     );
@@ -168,6 +177,21 @@ class _ConnectPageState extends State<ConnectPage> {
                       ),
                       onFieldSubmitted: (_) => _connect(),
                     ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      key: const Key('twofa-field'),
+                      controller: _twoFactor,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      decoration: const InputDecoration(
+                        labelText: '2FA code (optional)',
+                        hintText: '123456',
+                        border: OutlineInputBorder(),
+                        counterText: '',
+                      ),
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      onFieldSubmitted: (_) => _connect(),
+                    ),
                     const SizedBox(height: 24),
                     FilledButton.icon(
                       key: const Key('connect-button'),
@@ -196,6 +220,10 @@ class _ConnectPageState extends State<ConnectPage> {
     );
   }
 }
+
+/// kvmd expects `<password><totp>` when 2FA is enabled. An empty code leaves the
+/// password untouched.
+String combinePassword(String password, String code) => password + code.trim();
 
 /// Builds the controller for a session; overridable for tests.
 SessionController buildSessionController({
