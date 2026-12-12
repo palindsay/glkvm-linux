@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 import 'dart:ui';
 
 /// Rectangle actually occupied by the remote video inside [surface] when the

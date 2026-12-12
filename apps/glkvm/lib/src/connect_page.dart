@@ -1,19 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 import 'package:flutter/services.dart';
+import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cloud_page.dart';
+import 'discovery_page.dart';
 import 'session/session_controller.dart';
 import 'session_page.dart';
 import 'settings.dart';
 
 /// Entry screen: pick a device host and credentials.
 class ConnectPage extends StatefulWidget {
-  const ConnectPage({super.key, this.initialHost, this.initialUser});
+  const ConnectPage({
+    super.key,
+    this.initialHost,
+    this.initialUser,
+    this.discoveryRunner,
+  });
 
   /// Overrides the persisted settings; used by tests so a developer's saved
   /// host cannot leak into the run.
   final String? initialHost;
   final String? initialUser;
+
+  /// Overrides local discovery; tests must not touch the network.
+  final DiscoveryRunner? discoveryRunner;
 
   @override
   State<ConnectPage> createState() => _ConnectPageState();
@@ -99,6 +112,16 @@ class _ConnectPageState extends State<ConnectPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _discover() async {
+    final device = await Navigator.of(context).push<DiscoveredDevice>(
+      MaterialPageRoute(
+        builder: (_) => DiscoveryPage(runner: widget.discoveryRunner),
+      ),
+    );
+    if (device == null) return;
+    setState(() => _host.text = device.baseUri.toString());
   }
 
   @override
@@ -199,7 +222,20 @@ class _ConnectPageState extends State<ConnectPage> {
                       icon: const Icon(Icons.link),
                       label: const Text('Connect'),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            key: const Key('scan-button'),
+                            onPressed: _discover,
+                            icon: const Icon(Icons.radar),
+                            label: const Text('Scan network'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     TextButton.icon(
                       key: const Key('cloud-button'),
                       onPressed: () => Navigator.of(context).push(

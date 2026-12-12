@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// `/api/ws` event channel.
 ///
 /// The firmware client opens `wss://<host>/api/ws?auth_token=...`, sends

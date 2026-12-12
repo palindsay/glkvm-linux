@@ -1,0 +1,19 @@
+GLKVM for Linux
+Copyright 2026 Phil Lindsay
+
+This product includes software developed at:
+
+  * The Flutter project (https://flutter.dev), BSD-3-Clause.
+  * flutter_webrtc (https://github.com/flutter-webrtc/flutter-webrtc),
+    MIT, which bundles libwebrtc (https://webrtc.googlesource.com/src),
+    BSD-3-Clause.
+  * material_ui (https://pub.dev/packages/material_ui), BSD-3-Clause.
+  * multicast_dns (https://pub.dev/packages/multicast_dns), Apache-2.0.
+
+Protocol facts in docs/PROTOCOL.md, docs/KVMD_API.md and docs/CLOUD_API.md were
+derived by observing GL.iNet's shipped desktop applications and the device
+firmware (a PiKVM/kvmd derivative). No vendor source code was copied; the client
+is an independent implementation of the observed wire protocol.
+
+GL.iNet, GLKVM and GL-RM1 are trademarks of GL Technologies (HK) Ltd. This
+project is not affiliated with or endorsed by GL.iNet.

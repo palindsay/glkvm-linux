@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a capability the client is missing.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the workflow, not just the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: If it maps to a kvmd endpoint or Janus message, mention it.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: markdown
+    attributes:
+      value: |
+        New protocol behaviour should come with evidence: the firmware path or
+        vendor bundle where you observed it. See `docs/PROTOCOL.md` for the
+        citation style.

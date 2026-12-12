@@ -15,7 +15,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev libpulse-dev libasound2-dev xvfb
+            libgtk-3-dev libpulse-dev libasound2-dev xvfb xdotool imagemagick
 
       - uses: subosito/flutter-action@v2
         with:
@@ -36,6 +36,16 @@ jobs:
 
       - name: App tests
         run: cd apps/glkvm && flutter test
+
+      - name: Discovery smoke test
+        run: |
+          cd apps/glkvm
+          dart run tool/fake_device.dart --port 8091 &
+          FAKE=$!
+          sleep 3
+          dart run tool/discover.dart --http --port 8091 --subnet 127.0.0.1/32 --no-mdns | tee /tmp/discovery.txt
+          grep -q 'found: GLKVM' /tmp/discovery.txt
+          kill $FAKE
 
       - name: WebRTC datachannel integration test
         run: |

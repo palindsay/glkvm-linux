@@ -32,6 +32,30 @@ flutter build linux --release
 ./build/linux/x64/release/bundle/glkvm
 ```
 
+## Finding a device
+
+Press **Scan network** on the connect screen. The client browses mDNS for the
+device's Bonjour hostname and probes the local `/24` on port 443, listing only
+endpoints that answer the kvmd API. Pick a device to prefill the address field.
+
+From a shell (useful when the UI is not available):
+
+```bash
+cd apps/glkvm
+dart run tool/discover.dart                        # mDNS + local /24
+dart run tool/discover.dart --subnet 192.168.8.0/24
+```
+
+If your device is reachable on a non-standard port or behind a proxy that
+terminates TLS, set `GLKVM_SCAN_PORT=<port>` (and `GLKVM_SCAN_HTTP=1` for plain
+HTTP) before starting the client; discovery will probe that port and scheme.
+`GLKVM_SCAN_SUBNETS=10.0.0.0/24,192.168.8.0/24` replaces the automatic local
+subnet list, which is useful when the client runs on a different network segment.
+
+The scan takes roughly 15 seconds for 254 addresses. If your device is on another
+subnet or behind a port forward, type its address instead. Details in
+`docs/DISCOVERY.md`.
+
 ## Connecting
 
 1. Enter the device address. A bare host (`192.168.1.50`) is treated as HTTPS,

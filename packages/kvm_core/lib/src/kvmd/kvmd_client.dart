@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// HTTP client for the device's `kvmd` REST API.
 ///
 /// Endpoints and payloads were recovered from the firmware web client

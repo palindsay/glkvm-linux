@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 // Runs on the real Linux desktop engine (flutter test integration_test -d linux).
 //
 // The fake gateway cannot complete ICE/DTLS, so the SCTP datachannel path is

@@ -1,0 +1,17 @@
+# Normalise line endings so diffs stay readable across platforms.
+* text=auto eol=lf
+
+*.dart text
+*.yaml text
+*.yml text
+*.md text
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.svg text
+*.tar.gz binary
+
+# Keep generated and vendored trees out of GitHub language statistics.
+apps/glkvm/build/** linguist-generated=true
+dist/** linguist-generated=true

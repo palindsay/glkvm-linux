@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// Minimal RSA public-key encryption for the GL cloud login.
 ///
 /// The desktop client embeds a 512-bit RSA public key and encrypts the account

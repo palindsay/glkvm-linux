@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// Physical key -> `KeyboardEvent.code` mapping.
 ///
 /// kvmd accepts the same key identifiers a browser sends from

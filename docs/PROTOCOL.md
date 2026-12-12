@@ -70,6 +70,24 @@ Shell/device bridge (`WebviewMsgType`): `is_pc_client`, `device_key_accepted`,
 `load_complete`. A native client does not need this bridge; it talks to the
 device directly. It is documented because it proves the shell is only a wrapper.
 
+## Local discovery
+
+The vendor desktop app does not discover locally: its device list comes from the
+cloud (`GET /deviceList`), and `resources/app.asar/package.json` has no mDNS
+dependency. The firmware, however, runs Apple's Bonjour responder:
+
+| Evidence | Meaning |
+|---|---|
+| `rootfs/etc/init.d/S79mdnsd` starts `/usr/sbin/mdnsd` | mDNS responder runs on the device |
+| `rootfs/usr/bin/dns-sd` | DNS-SD client tooling present |
+| `rootfs/etc/hostname` = `glkvm` | default `glkvm.local` hostname |
+| `rootfs/etc/kvmd/janus/janus.jcfg` `ignore_mdns = true` | Janus does not announce itself |
+
+Nothing guarantees a vendor-specific service type, so discovery treats mDNS as a
+hint and confirms every candidate through the unauthenticated
+`GET /api/info?fields=meta` and `GET /api/upgrade/version`. See
+`docs/DISCOVERY.md` for the algorithm and limits.
+
 ## Device HTTP API (`kvmd`)
 
 Auth (`usr/share/kvmd/web/share/js/login/main.js`,

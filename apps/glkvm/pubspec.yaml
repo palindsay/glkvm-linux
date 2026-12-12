@@ -1,5 +1,5 @@
 name: glkvm
-description: Native Linux KVM client for GL.iNet GLKVM devices (GL-RM1 Comet family).
+description: Native Linux KVM client for GL.iNet GLKVM devices, reverse engineered from the vendor apps and firmware.
 publish_to: 'none'
 version: 1.0.0+1
 

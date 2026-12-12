@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:kvm_core/kvm_core.dart';

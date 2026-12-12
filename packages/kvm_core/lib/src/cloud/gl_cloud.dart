@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// GL.iNet cloud API client: account login, device list and relay URL issuance.
 ///
 /// Recovered from the GLKVM 1.6.0 desktop renderer

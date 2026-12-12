@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 // Probes the live GL cloud API with the Dart implementation, to prove the RSA
 // encryption and multipart login shape are accepted by production.
 //

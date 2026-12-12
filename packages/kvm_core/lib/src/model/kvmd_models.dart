@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// Typed views over the JSON the device returns.
 ///
 /// Field names are taken from the firmware's own client

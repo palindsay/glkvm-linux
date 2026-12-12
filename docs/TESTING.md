@@ -7,17 +7,21 @@
 
 | file | line coverage |
 |---|---|
-| `lib/src/hid/hid_codec.dart` | 100% |
-| `lib/src/hid/keymap.dart` | 100% |
-| `lib/src/kvmd/kvmd_client.dart` | 96.0% |
-| `lib/src/cloud/rsa.dart` | 92.2% |
-| `lib/src/janus/janus_signaling.dart` | 91.8% |
-| `lib/src/model/kvmd_models.dart` | 91.4% |
-| `lib/src/kvmd/kvmd_events.dart` | 89.8% |
-| `lib/src/cloud/gl_cloud.dart` | 88.7% |
-| **total** | **92.6% (585/632)** |
+| `hid/hid_codec.dart` | 100% |
+| `hid/keymap.dart` | 100% |
+| `kvmd/kvmd_client.dart` | 96.0% |
+| `cloud/rsa.dart` | 92.2% |
+| `janus/janus_signaling.dart` | 91.8% |
+| `model/kvmd_models.dart` | 91.4% |
+| `kvmd/kvmd_events.dart` | 89.8% |
+| `cloud/gl_cloud.dart` | 88.7% |
+| `discovery/discovery.dart` | 95.3% |
+| `discovery/probe.dart` | 94.5% |
+| `discovery/subnet.dart` | 74.4% |
+| `discovery/mdns.dart` | 42.1% |
+| **total** | **88.6% (748/844)** |
 
-## Kernel tests (59)
+## Kernel tests (78)
 
 Socket-level, against real local `HttpServer`/`WebSocket` servers rather than
 mocks, so the HTTP and WebSocket code paths actually execute:
@@ -37,12 +41,17 @@ mocks, so the HTTP and WebSocket code paths actually execute:
 - `rsa_test.dart` - DER SubjectPublicKeyInfo parsing of the vendor key (512-bit
   modulus, e=65537), PKCS#1 v1.5 padding verified by decrypting with a test
   keypair, randomized padding, length limits, base64 output shape.
+- `discovery_test.dart` - subnet parsing/masking/host enumeration, probe accept
+  and reject shapes (wrong body, 404, connection refused), scanner progress and
+  host cap, discovery without mDNS.
+- `discovery_merge_test.dart` - TXT record parsing, mDNS results merged with scan
+  results, non-kvmd mDNS candidates dropped, deduplication across paths.
 - `cloud_test.dart` - multipart login with an RSA-encrypted password, error
   envelopes (-2001, -2010), token header on authenticated calls, device list
   parsing across envelope shapes, relay URL resolution, missing URL, non-JSON
   responses.
 
-## App tests (47)
+## App tests (52)
 
 - `session_controller_test.dart` - orchestration against injected fakes: auth,
   info, state channel, Janus start/watch, offer answer, candidate trickle, HID
@@ -65,6 +74,9 @@ mocks, so the HTTP and WebSocket code paths actually execute:
   password, malformed inputs.
 - `widget_test.dart` - connect form fields (host/user/password/2FA), host
   validation, digit-only 2FA formatting capped at six, `combinePassword`.
+- `discovery_page_test.dart` - device list rendering with model/firmware/latency,
+  selection returns the device, empty and error states, and the connect page
+  prefilling the address from a discovered device.
 
 ## Integration test (real Linux engine)
 
@@ -88,6 +100,21 @@ password (`combinePassword`), so no separate endpoint is needed.
   mode keeping an exit affordance, and Reconnect building a fresh controller
   with the same credentials.
 - `widget_test.dart` - connect form validation.
+
+## Discovery evidence
+
+Against the fake device, with real sockets:
+
+```
+$ dart run tool/discover.dart --http --port 8090 --subnet 127.0.0.1/32 --no-mdns
+scanned 1/1
+found: GLKVM RM1 · 127.0.0.1 · 1.10.3 at http://127.0.0.1:8090 (scan)
+done: 1 device(s), 1 hosts in 172 ms
+```
+
+A scan of the development LAN (`192.168.1.0/24`, no GLKVM present) completed 254
+hosts in 14.1 s and reported zero devices, confirming that non-kvmd hosts are
+rejected rather than listed.
 
 ## Live-service check
 
@@ -151,4 +178,9 @@ the GPU path is what carries the rasterizer.
   response and the fake-server tests.
 - `JanusRemoteCandidate` handling and ICE failure recovery are covered by
   unit-level tests but not by a failing-network scenario.
+- mDNS discovery has not been exercised against a real device; the browse path
+  degrades to an empty list when no responder exists, and the scan path found the
+  fake device.
+- Audio playback is negotiated but unverified end to end, because the fake
+  gateway sends no RTP.
 - MSD (virtual media) and relative mouse mode are kernel-only today.

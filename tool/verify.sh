@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Full verification: format gate, analyzer, kernel tests + coverage, app tests,
-# release build and a headless launch screenshot.
+# Full verification gate: format, analyzers, kernel tests + coverage, app tests,
+# discovery smoke, WebRTC datachannel integration test, release build and a
+# headless launch screenshot.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,6 +36,27 @@ echo "== app analyze"
 
 echo "== app tests"
 (cd apps/glkvm && flutter test)
+
+echo "== discovery smoke"
+(
+  cd apps/glkvm
+  dart run tool/fake_device.dart --port 8091 >/dev/null 2>&1 &
+  FAKE_PID=$!
+  trap 'kill $FAKE_PID >/dev/null 2>&1 || true' EXIT
+  sleep 2
+  dart run tool/discover.dart --http --port 8091 --subnet 127.0.0.1/32 --no-mdns \
+    | tee /tmp/discovery-smoke.txt
+  grep -q 'found: GLKVM' /tmp/discovery-smoke.txt
+)
+
+echo "== integration test (datachannel)"
+pkill -f "Xvfb :97" >/dev/null 2>&1 || true
+Xvfb :97 -screen 0 1280x800x24 >/dev/null 2>&1 &
+XVFB97=$!
+trap 'kill $XVFB97 >/dev/null 2>&1 || true' EXIT
+sleep 2
+(cd apps/glkvm && DISPLAY=:97 flutter test integration_test/hid_channel_test.dart -d linux)
+kill $XVFB97 >/dev/null 2>&1 || true
 
 echo "== release build"
 (cd apps/glkvm && flutter build linux --release)

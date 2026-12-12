@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 import 'package:kvm_core/kvm_core.dart';
 import 'package:test/test.dart';
 

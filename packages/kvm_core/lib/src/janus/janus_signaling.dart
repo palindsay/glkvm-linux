@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// Janus WebRTC signaling for the `janus.plugin.ustreamer` plugin.
 ///
 /// Recovered from the firmware client (`ensureJanus`/`attachJanus`/`sendWatch`/

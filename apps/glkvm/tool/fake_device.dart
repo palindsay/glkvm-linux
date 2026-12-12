@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -71,6 +74,13 @@ Future<void> main(List<String> args) async {
             'mouse': {'absolute': true},
           },
         },
+      });
+      return;
+    }
+    if (path == '/api/upgrade/version') {
+      _json(request, {
+        'ok': true,
+        'result': {'version': '1.10.3', 'model': 'RM1'},
       });
       return;
     }

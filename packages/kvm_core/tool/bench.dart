@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 // Micro-benchmarks for the input hot path.
 //
 //   dart run tool/bench.dart

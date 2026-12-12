@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';

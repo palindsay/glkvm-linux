@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Phil Lindsay
+
 /// HID framing for the GLKVM WebRTC data channel.
 ///
 /// Reverse engineered from the firmware web client
