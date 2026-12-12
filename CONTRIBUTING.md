@@ -28,8 +28,11 @@ cd apps/glkvm && flutter pub get
 Run the full gate:
 
 ```bash
-tool/verify.sh
+make verify        # same as ./tool/verify.sh
 ```
+
+Individual gates: `make format`, `make analyze`, `make test`, `make
+discovery-smoke`, `make integration`, `make build`.
 
 It must pass: formatting, both analyzers at zero findings, kernel tests with
 coverage, app tests, the release build and a headless launch. For UI or WebRTC

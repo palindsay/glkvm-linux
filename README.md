@@ -132,7 +132,7 @@ reused by a CLI, or moved to a different media stack later.
 ## Verification
 
 ```bash
-tool/verify.sh
+make verify        # format, analyzers, tests, discovery smoke, integration, build
 ```
 
 runs the format gate, both analyzers, kernel tests with coverage, app tests, the
