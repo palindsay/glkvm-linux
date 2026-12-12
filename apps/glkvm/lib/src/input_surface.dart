@@ -1,26 +1,36 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kvm_core/kvm_core.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'session/session_controller.dart';
+import 'video_rect.dart';
 
 /// Video surface with keyboard and pointer capture.
 ///
 /// Keys are translated from the physical USB HID usage to the
-/// `KeyboardEvent.code` vocabulary kvmd expects; pointer positions are
-/// normalized into the absolute-mouse protocol range.
+/// `KeyboardEvent.code` vocabulary kvmd expects; pointer positions are mapped
+/// through the actual video rectangle (see [normalizeToContent]) into the
+/// absolute-mouse protocol range.
+///
+/// Held keys are released when the surface loses focus or is disposed, so a
+/// modifier can never stay stuck on the remote machine after a window switch.
 class RemoteInputSurface extends StatefulWidget {
   const RemoteInputSurface({
     super.key,
     required this.controller,
     required this.child,
     this.interactive = true,
+    this.contentAspect = 16 / 9,
   });
 
   final SessionController controller;
   final Widget child;
   final bool interactive;
+
+  /// Aspect ratio (width / height) of the remote video. Used to exclude the
+  /// letterbox bars from pointer mapping.
+  final double contentAspect;
 
   @override
   State<RemoteInputSurface> createState() => _RemoteInputSurfaceState();
@@ -28,12 +38,34 @@ class RemoteInputSurface extends StatefulWidget {
 
 class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
   final _focus = FocusNode(debugLabel: 'remote-input');
+  final _pressed = <String>{};
   Size _size = Size.zero;
 
   @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChanged);
+  }
+
+  @override
   void dispose() {
+    _focus.removeListener(_onFocusChanged);
+    _releaseAll();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (!_focus.hasFocus) _releaseAll();
+  }
+
+  /// Sends key-up for every key still held. Safe to call when nothing is held.
+  void _releaseAll() {
+    if (_pressed.isEmpty) return;
+    for (final code in _pressed.toList()) {
+      widget.controller.sendKey(code, state: false);
+    }
+    _pressed.clear();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -41,10 +73,12 @@ class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
     final code = webCodeForUsbHidUsage(event.physicalKey.usbHidUsage);
     if (code == null) return KeyEventResult.ignored;
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _pressed.add(code);
       widget.controller.sendKey(code, state: true);
       return KeyEventResult.handled;
     }
     if (event is KeyUpEvent) {
+      _pressed.remove(code);
       widget.controller.sendKey(code, state: false);
       return KeyEventResult.handled;
     }
@@ -53,10 +87,8 @@ class _RemoteInputSurfaceState extends State<RemoteInputSurface> {
 
   void _hover(Offset local) {
     if (_size.isEmpty) return;
-    widget.controller.sendPointer(
-      (local.dx / _size.width).clamp(0.0, 1.0),
-      (local.dy / _size.height).clamp(0.0, 1.0),
-    );
+    final point = normalizeToContent(local, _size, widget.contentAspect);
+    widget.controller.sendPointer(point.fx, point.fy);
   }
 
   String _buttonFor(int button) {

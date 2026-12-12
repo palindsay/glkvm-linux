@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'connect_page.dart';
@@ -15,6 +15,7 @@ class SessionPage extends StatefulWidget {
     required this.user,
     required this.password,
     this.controller,
+    this.rebuild,
   });
 
   final Uri baseUri;
@@ -24,33 +25,43 @@ class SessionPage extends StatefulWidget {
   /// Optional pre-built controller, used by tests.
   final SessionController? controller;
 
+  /// Builds a fresh controller when the user retries after a failure. Defaults
+  /// to a live controller against [baseUri].
+  final SessionController Function()? rebuild;
+
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
 
 class _SessionPageState extends State<SessionPage> {
-  late final SessionController _controller;
+  late SessionController _controller;
   final List<String> _log = [];
   bool _immersive = false;
   bool _showLog = false;
 
+  SessionController _build() {
+    final rebuild = widget.rebuild;
+    if (rebuild != null) return rebuild();
+    return buildSessionController(
+      baseUri: widget.baseUri,
+      user: widget.user,
+      password: widget.password,
+      onLog: _addLog,
+    );
+  }
+
+  void _addLog(String message) {
+    if (!mounted) return;
+    setState(() {
+      _log.add(message);
+      if (_log.length > 200) _log.removeAt(0);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
-    _controller =
-        widget.controller ??
-        buildSessionController(
-          baseUri: widget.baseUri,
-          user: widget.user,
-          password: widget.password,
-          onLog: (message) {
-            if (!mounted) return;
-            setState(() {
-              _log.add(message);
-              if (_log.length > 200) _log.removeAt(0);
-            });
-          },
-        );
+    _controller = widget.controller ?? _build();
     _controller.addListener(_onControllerChanged);
     if (widget.controller == null) {
       _controller.connect(widget.user, widget.password);
@@ -59,6 +70,19 @@ class _SessionPageState extends State<SessionPage> {
 
   void _onControllerChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Tears the failed session down and starts a fresh one with the same
+  /// credentials.
+  void _reconnect() {
+    _controller.removeListener(_onControllerChanged);
+    _controller.dispose();
+    setState(() {
+      _log.clear();
+      _controller = _build();
+    });
+    _controller.addListener(_onControllerChanged);
+    _controller.connect(widget.user, widget.password);
   }
 
   @override
@@ -77,13 +101,21 @@ class _SessionPageState extends State<SessionPage> {
             mirror: false,
           )
         : const Center(child: CircularProgressIndicator());
+    final streamer = _controller.streamerState;
+    final aspect =
+        streamer?.width != null &&
+            streamer?.height != null &&
+            streamer!.height! > 0
+        ? streamer.width! / streamer.height!
+        : 16 / 9;
     return RemoteInputSurface(
       controller: _controller,
       interactive: _controller.isStreaming,
+      contentAspect: aspect,
       child: ColoredBox(
         color: Colors.black,
         child: Center(
-          child: AspectRatio(aspectRatio: 16 / 9, child: content),
+          child: AspectRatio(aspectRatio: aspect, child: content),
         ),
       ),
     );
@@ -277,6 +309,23 @@ class _SessionPageState extends State<SessionPage> {
             child: Stack(
               children: [
                 Positioned.fill(child: _videoArea()),
+                // Immersive mode hides the toolbar, so keep a floating exit
+                // affordance; otherwise there is no way back.
+                if (_immersive)
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Material(
+                      color: Colors.black45,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        key: const Key('exit-immersive-button'),
+                        tooltip: 'Exit immersive',
+                        icon: const Icon(Icons.fullscreen_exit),
+                        onPressed: () => setState(() => _immersive = false),
+                      ),
+                    ),
+                  ),
                 if (failed)
                   Positioned.fill(
                     child: ColoredBox(
@@ -297,9 +346,21 @@ class _SessionPageState extends State<SessionPage> {
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 16),
-                            FilledButton(
-                              onPressed: () => Navigator.of(context).maybePop(),
-                              child: const Text('Back'),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                OutlinedButton(
+                                  key: const Key('reconnect-button'),
+                                  onPressed: _reconnect,
+                                  child: const Text('Reconnect'),
+                                ),
+                                const SizedBox(width: 12),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.of(context).maybePop(),
+                                  child: const Text('Back'),
+                                ),
+                              ],
                             ),
                           ],
                         ),

@@ -1,0 +1,66 @@
+# Install and run
+
+## Requirements
+
+- Linux x86_64 with GTK 3 (any current desktop distribution)
+- For building: Flutter 3.50+ with Linux desktop support, clang, cmake,
+  ninja, pkg-config, libgtk-3-dev, and libpulse-dev (optional; only needed for
+  audio *capture*, which this client does not use)
+
+## Run from a release tarball
+
+```bash
+tar xzf glkvm-<version>-linux-x86_64.tar.gz
+cd glkvm-<version>-linux-x86_64
+./install.sh                 # installs under ~/.local, no root
+glkvm
+```
+
+`install.sh` honours `PREFIX` if you prefer another location. The desktop entry
+and icon are installed alongside the binary so GLKVM shows up in the application
+menu.
+
+## Run from source
+
+```bash
+cd apps/glkvm
+flutter pub get
+flutter build linux --release
+./build/linux/x64/release/bundle/glkvm
+```
+
+## Connecting
+
+1. Enter the device address. A bare host (`192.168.1.50`) is treated as HTTPS,
+   which is what the device serves; prefix with `http://` if the device runs
+   plain HTTP behind a proxy.
+2. Enter the kvmd user and password. The password is used once and never
+   written to disk; only the address and user are persisted in
+   `~/.config/glkvm-linux/settings.json`.
+3. Click **Connect**. The session opens with the stream, input capture, power
+   controls, screenshot capture and a diagnostics log.
+
+For remote access, use **Sign in with GL account**, pick a bound device and
+enter that device's kvmd password when prompted.
+
+## Hardware-free demo
+
+```bash
+cd apps/glkvm
+dart run tool/fake_device.dart --port 8090
+```
+
+Then connect the app to `http://127.0.0.1:8090` with user `admin`, password
+`secret`. The fake device implements auth, `/api/info`, `/api/ws` and the Janus
+handshake; it sends no RTP, so the video area stays black while every client
+code path runs.
+
+## Troubleshooting
+
+- **Certificate errors**: devices use a self-signed certificate; the client
+  accepts it and does not verify the chain (see `SECURITY.md`).
+- **`HID: ws` in the status bar**: the WebRTC data channel did not open, so
+  input goes over the `/api/ws` JSON path. Input still works; the datachannel is
+  faster and lower latency.
+- **No video**: check the HDMI source state in `/api/info` (status bar shows
+  `no signal`), and try the other codec from the toolbar.

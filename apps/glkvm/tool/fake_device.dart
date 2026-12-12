@@ -46,6 +46,13 @@ Future<void> main(List<String> args) async {
       });
       return;
     }
+    if (path == '/api/streamer/snapshot') {
+      // Smallest valid JPEG (1x1, grey) so the screenshot path can be tested.
+      request.response.headers.contentType = ContentType('image', 'jpeg');
+      request.response.add(_tinyJpeg);
+      await request.response.close();
+      return;
+    }
     if (path == '/api/info') {
       _json(request, {
         'ok': true,
@@ -228,3 +235,10 @@ String? _arg(List<String> args, String name) {
   if (index < 0 || index + 1 >= args.length) return null;
   return args[index + 1];
 }
+
+/// 1x1 grey JPEG used by `/api/streamer/snapshot`.
+final _tinyJpeg = base64Decode(
+  '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof'
+  'Hh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAAB'
+  'AAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==',
+);

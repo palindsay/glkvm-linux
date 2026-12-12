@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glkvm/src/input_surface.dart';
@@ -46,6 +46,15 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('Reset'), findsOneWidget);
 
+    // Immersive mode must keep an exit affordance.
+    await tester.tap(find.byTooltip('Immersive'));
+    await tester.pump();
+    expect(find.byTooltip('Power on'), findsNothing);
+    expect(find.byKey(const Key('exit-immersive-button')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('exit-immersive-button')));
+    await tester.pump();
+    expect(find.byTooltip('Power on'), findsOneWidget);
+
     // Clicking the video surface focuses it, then keys must reach the device.
     await tester.tap(find.byType(RemoteInputSurface));
     await tester.pump();
@@ -70,5 +79,96 @@ void main() {
     expect(keys, hasLength(2));
     expect(keys.first['event'], {'key': 'KeyA', 'state': true});
     expect(keys.last['event']['state'], false);
+  });
+
+  testWidgets('held keys are released when the surface goes away', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final controller = SessionController(
+      client: FakeClient(),
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: FakePeer(),
+    );
+    await controller.connect('admin', 'secret');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SessionPage(
+          baseUri: Uri.parse('https://device.local'),
+          user: 'admin',
+          password: 'secret',
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(RemoteInputSurface));
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(
+      LogicalKeyboardKey.controlLeft,
+      physicalKey: PhysicalKeyboardKey.controlLeft,
+      platform: 'linux',
+    );
+    await tester.pump();
+    final events = controller.events as FakeEvents;
+    expect(events.sent.where((e) => e['event_type'] == 'key'), hasLength(1));
+
+    // Unmounting the page must not leave Control held on the device.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    final keys = events.sent.where((e) => e['event_type'] == 'key').toList();
+    expect(keys, hasLength(2));
+    expect(keys.last['event'], {'key': 'ControlLeft', 'state': false});
+  });
+
+  testWidgets('reconnect builds a fresh session with the same credentials', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final failingClient = FakeClient()..failLogin = true;
+    final failed = SessionController(
+      client: failingClient,
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: FakePeer(),
+    );
+    await failed.connect('admin', 'secret');
+    expect(failed.phase, SessionPhase.error);
+
+    final retryClient = FakeClient();
+    final retry = SessionController(
+      client: retryClient,
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: FakePeer(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SessionPage(
+          baseUri: Uri.parse('https://device.local'),
+          user: 'admin',
+          password: 'secret',
+          controller: failed,
+          rebuild: () => retry,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('reconnect-button')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reconnect-button')));
+    await tester.pump();
+
+    expect(retryClient.calls, contains('login:admin'));
+    expect(retry.phase, isNot(SessionPhase.error));
   });
 }

@@ -42,7 +42,7 @@ mocks, so the HTTP and WebSocket code paths actually execute:
   parsing across envelope shapes, relay URL resolution, missing URL, non-JSON
   responses.
 
-## App tests (17)
+## App tests (26)
 
 - `session_controller_test.dart` - orchestration against injected fakes: auth,
   info, state channel, Janus start/watch, offer answer, candidate trickle, HID
@@ -54,6 +54,11 @@ mocks, so the HTTP and WebSocket code paths actually execute:
 - `cloud_page_test.dart` - account login lists devices, selecting an online
   device resolves the relay URL and asks for the device password before opening
   a session; login errors render; offline devices are not selectable.
+- `video_rect_test.dart` - letterbox and pillarbox geometry, corner mapping,
+  clamping inside bars, degenerate inputs.
+- `session_page_test.dart` also covers: held keys released on unmount, immersive
+  mode keeping an exit affordance, and Reconnect building a fresh controller
+  with the same credentials.
 - `widget_test.dart` - connect form validation.
 
 ## Live-service check
@@ -83,7 +88,13 @@ binary was launched under Xvfb against it and driven with `xdotool`:
   `/api/info`.
 
 Screenshots: `docs/connect-screen.png`, `docs/session.png`,
-`docs/cloud-screen.png`.
+`docs/cloud-screen.png`, `docs/installed-launch.png`.
+
+The packaged artifact was verified separately: `tool/package.sh` produced
+`glkvm-1.0.0-linux-x86_64.tar.gz`, `install.sh` installed it into a scratch
+prefix without root, and the installed binary was launched from `/`, connected
+to the fake device, delivered key events and wrote a valid JPEG screenshot to
+`~/Pictures`.
 
 ## Known gaps
 

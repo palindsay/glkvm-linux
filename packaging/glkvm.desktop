@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GLKVM
+GenericName=KVM Client
+Comment=Native Linux KVM client for GL.iNet GLKVM devices
+Exec=glkvm %U
+Icon=glkvm
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=kvm;remote;gl.inet;glkvm;rm1;
+StartupWMClass=com.plindsay.glkvm

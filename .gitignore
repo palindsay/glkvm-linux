@@ -17,3 +17,6 @@ apps/glkvm/linux/flutter/ephemeral/
 .idea/
 .vscode/
 *.swp
+
+# Packaging output
+dist/
