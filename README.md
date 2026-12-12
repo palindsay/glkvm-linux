@@ -9,9 +9,18 @@ client.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86__64-lightgrey.svg)](#requirements)
 
-![discovery](docs/discovery.png)
-![connect screen](docs/connect-screen.png)
-![session view](docs/session.png)
+Screenshots below are captured from the release build against a GL-RM1
+compatible fake device (the video canvas is black because the fixture sends no
+frames; the toolbar, menus and status bar are the real UI).
+
+| | |
+|---|---|
+| **Discovery** | **Connect screen** |
+| ![discovery](docs/discovery.png) | ![connect screen](docs/connect-screen.png) |
+| **Session view** | **Session tools menu** |
+| ![session view](docs/session.png) | ![session tools](docs/session-tools.png) |
+
+![cloud sign-in](docs/cloud-screen.png)
 
 **New here?** `docs/QUICKSTART.md` has the two-minute version for users and
 developers.

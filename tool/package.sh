@@ -22,6 +22,8 @@ mkdir -p "$STAGE"
 cp -r apps/glkvm/build/linux/x64/release/bundle/. "$STAGE/app/"
 cp packaging/glkvm.desktop packaging/glkvm.svg "$STAGE/"
 cp README.md LICENSE "$STAGE/"
+mkdir -p "$STAGE/docs"
+cp docs/*.png "$STAGE/docs/"
 
 cat > "$STAGE/install.sh" <<'EOS'
 #!/usr/bin/env bash

@@ -65,7 +65,9 @@ subnet or behind a port forward, type its address instead. Details in
    written to disk; only the address and user are persisted in
    `~/.config/glkvm-linux/settings.json`.
 3. Click **Connect**. The session opens with the stream, input capture, power
-   controls, screenshot capture and a diagnostics log.
+   controls, screenshot capture and a diagnostics log. The connect screen,
+   discovery page, session toolbar and tools menu are shown in the README; the
+   screenshots come from the release build.
 
 For remote access, use **Sign in with GL account**, pick a bound device and
 enter that device's kvmd password when prompted.

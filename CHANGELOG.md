@@ -24,6 +24,13 @@ Keep a Changelog, and the project adheres to Semantic Versioning.
 
 - The connect card overflowed on short windows; it now scrolls.
 
+### Documentation
+
+- Refreshed every UI screenshot (discovery, connect screen with recent
+  devices, session toolbar, tools menu, GL-account sign-in and login error)
+  from the release build; README and QUICKSTART now describe the current
+  layout.
+
 ### Changed
 
 - Coverage: kernel 96.1% (124 tests), app 87.9% (142 tests, 16 goldens).

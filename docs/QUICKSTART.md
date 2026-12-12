@@ -3,6 +3,17 @@
 Two audiences: people who want to run the client, and developers who want to
 build and change it.
 
+## What it looks like
+
+![discovery](discovery.png)
+
+Discovery confirms each candidate against the kvmd API before listing it.
+
+![session tools](session-tools.png)
+
+The wrench menu holds send-keys chords, macros, the type-text panel, the mouse
+jiggler, keyboard options, frame recording and session info.
+
 ## Users: run the client
 
 You need Linux x86_64 with GTK 3, Mesa and `libpulse0` (install
