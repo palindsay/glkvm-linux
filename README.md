@@ -84,7 +84,7 @@ the release build, and a headless launch with a screenshot.
 
 Measured on this machine (see `docs/TESTING.md`):
 
-- `kvm_core`: 43 tests, 93.7% line coverage.
+- `kvm_core`: 44 tests, 93.7% line coverage.
 - app: 13 tests covering controller orchestration, HID routing, the
   physical-key mapping and both pages.
 - End-to-end against `tool/fake_device.dart` with the release binary: login,

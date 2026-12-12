@@ -15,7 +15,7 @@
 | `lib/src/model/kvmd_models.dart` | 91.4% |
 | **total** | **93.7% (404/431)** |
 
-## Kernel tests (43)
+## Kernel tests (44)
 
 Socket-level, against real local `HttpServer`/`WebSocket` servers rather than
 mocks, so the HTTP and WebSocket code paths actually execute:
