@@ -174,6 +174,8 @@ void main() {
       },
     ];
     expect(await controller.pollMetrics(), isNotNull);
+    // Rates need a non-zero interval; CI can run both polls in one millisecond.
+    await Future<void>.delayed(const Duration(milliseconds: 5));
     peer.statsReports = [
       {
         'id': 'in-1',
