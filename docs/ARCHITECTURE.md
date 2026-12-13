@@ -24,13 +24,14 @@ Non-goals:
 ```
 apps/glkvm (Flutter UI)
   ├─ connect page, discovery page, cloud page        user entry points
-  ├─ session page, input surface, video rect          presentation + input
+  ├─ session tabs, session page, input surface        presentation + input
+  ├─ dialogs (macros, OCR, device settings, media)    session tooling
   └─ session controller, WebRTC peer, metrics         orchestration
                  │
                  ▼  package:kvm_core (no Flutter imports)
   ├─ kvmd client (/api/auth, /api/info, /api/atx, ...)
   ├─ kvmd events (/api/ws)
-  ├─ HID codec + key map
+  ├─ HID codec + key map + keyboard layouts
   ├─ Janus signaling (janus.plugin.ustreamer)
   ├─ cloud client (RSA login, device list, relay URL)
   └─ discovery (mDNS browse, kvmd probe, subnet scan)
@@ -61,7 +62,9 @@ The dependency direction is one-way: `apps/glkvm` depends on `kvm_core`;
 7. **Keyboard tooling**: `kvm_core` exposes `parseCombo`, `comboEvents` and
    `textKeyEvents`, so chords and typed text are pure functions over
    `KeyboardEvent.code` identifiers; the session controller only frames them.
-   Macros persist through `ConnectionSettings`.
+   `keyboard_layouts.dart` maps characters to physical keys for US, UK, German,
+   French AZERTY, Spanish, Italian and Russian targets, and macros persist
+   through `ConnectionSettings` (with JSON export/import).
 8. **Resilience and keyboard behaviour**: dropped signaling schedules a
    reconnect with exponential backoff (bounded attempts); bad-link mode and
    Ctrl/Cmd swapping are applied inside `sendKey` so every input path honours
@@ -69,9 +72,14 @@ The dependency direction is one-way: `apps/glkvm` depends on `kvm_core`;
 9. **Multi-session**: `SessionTabsPage` keeps one `SessionPage` per tab in an
    `IndexedStack`, each owning its own controller and teardown.
 10. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
-   `set_connected`), relative mouse (`/api/hid/set_params mouse_output`) and
-   audio mute (received audio track `enabled`) are driven from the session
-   controller and surfaced in the toolbar.
+   `set_connected`, streaming `write`, `read`, `write_remote`), relative mouse
+   (`/api/hid/set_params mouse_output`) and audio mute (received audio track
+   `enabled`) are driven from the session controller and surfaced in the
+   toolbar.
+11. **Diagnostics and capture**: `snapshotText` runs device-side OCR with
+    language and crop parameters; `StreamMetrics` feeds both the status bar and
+    an optional overlay; screenshots and frame recording write to the local
+    filesystem.
 
 `SessionController` owns this state machine and exposes a `SessionPhase` plus a
 log stream. It never touches widgets; the session page subscribes to it.

@@ -57,8 +57,6 @@ developers.
   swapping for macOS targets, persisted in settings.
 - **Microphone**: publish local audio to the target where the gateway supports
   renegotiation.
-- **Virtual-media upload**: send a local ISO/IMG to the device's storage from
-  the virtual-media panel.
 - **Frame recording**: capture a JPEG every five seconds into
   `~/glkvm-recordings/<timestamp>/` for BIOS or boot evidence.
 - **Recent devices**: the last five hosts are offered as chips on the connect
@@ -83,7 +81,8 @@ developers.
   the HID gadget between absolute and relative mouse output for games.
 - **Video and performance**: GPU external-texture rendering through Impeller,
   pointer coalescing at 125 Hz, live `getStats()` metrics (fps, bitrate, RTT,
-  decode time, loss) in the status bar, frame-timing diagnostics in the log.
+  decode time, loss) in the status bar or a toggleable on-screen overlay, and
+  frame-timing diagnostics in the log.
 - **Operations**: screenshot capture to `~/Pictures`, reconnect with the same
   credentials, immersive mode with a visible exit, headless autoconnect via
   `GLKVM_AUTOCONNECT`.
@@ -205,12 +204,16 @@ and has not been verified against real hardware.
 - The libwebrtc adapter (`webrtc_video_peer.dart`) is a thin native wrapper; its
   unit coverage is partial because the plugin needs a real engine. The
   datachannel integration test exercises it on the desktop engine.
-- Audio is negotiated and played through libwebrtc, but there is no per-session
-  mute control in the UI yet.
+- Audio is negotiated and played through libwebrtc; mute works, but there is no
+  volume control and playback is unverified on real hardware.
 - The bundled libwebrtc build negotiates H.264; H.265 works only with a build
   that supports it.
-- MSD (virtual media) and relative mouse mode exist in the kernel but are not
-  exposed in the UI.
+- Device network settings, users, TLS and firmware updates are not exposed in
+  the app; they stay in the device web UI because kvmd does not carry them.
+- Keyboard layouts affect typed text only; shortcuts send physical key codes by
+  design. OCR depends on the device's OCR engine and its installed languages.
+- Session tabs each hold a full controller and stream; there is no limit beyond
+  memory and device capacity.
 - Linux desktop only; the kernel itself is platform-neutral.
 
 ## Contributing

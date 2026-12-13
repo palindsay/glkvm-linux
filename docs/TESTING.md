@@ -20,7 +20,7 @@ screenshot. CI runs the same steps on every push to `main`.
 |---|---|
 | `hid/hid_codec.dart` | 100% |
 | `hid/keymap.dart` | 100% |
-| `kvmd/kvmd_client.dart` | 100% |
+| `kvmd/kvmd_client.dart` | 89.7% |
 | `cloud/rsa.dart` | 98.7% |
 | `model/kvmd_models.dart` | 98.8% |
 | `discovery/mdns.dart` | 98.6% |
@@ -31,6 +31,7 @@ screenshot. CI runs the same steps on every push to `main`.
 | `janus/janus_signaling.dart` | 93.9% |
 | `discovery/subnet.dart` | 90.2% |
 | `hid/keyboard_actions.dart` | 100% |
+| `hid/keyboard_layouts.dart` | 100% |
 | **total** | **95.3%** |
 
 The remainder is `toString()` helpers, timeout branches that need a silent
@@ -63,7 +64,7 @@ Socket-level against real local servers, not mocked HTTP stacks:
   -> A -> TXT, missing records, duplicate services, lookup failures), merge and
   deduplication between mDNS and scan.
 
-## App tests (158, including 18 visual-regression goldens)
+## App tests (158, including 18 visual-regression goldens; 85.7% line coverage)
 
 - Session controller: auth, info, state channel, Janus start/watch, offer
   answer, candidates, HID routing, device state events, ATX and format changes,
@@ -158,3 +159,11 @@ absolute move, 1.5 us for the JSON fallback.
 - Cloud account two-factor is implemented from the vendor bundle; no live 2FA
   account was available to test it end to end.
 - ICE failure recovery is unit-tested but not exercised on a lossy link.
+- OCR (`snapshotText`) is covered against the fake server; whether the device's
+  OCR engine is installed and which languages it offers needs real hardware.
+- Keyboard-layout tables are verified by unit tests against known key positions,
+  not by typing into a real target OS.
+- Virtual-media download and `write_remote` are tested against the fake server;
+  the device's storage limits and remote fetch behaviour are untested live.
+- Session tabs are widget-tested with one fake engine; running several live
+  streams at once has not been measured.

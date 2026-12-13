@@ -7,8 +7,8 @@ Runtime: GTK 3, Mesa (EGL/OpenGL for the Impeller rasterizer) and `libpulse0`
 
 - Linux x86_64 with GTK 3 (any current desktop distribution)
 - For building: Flutter 3.50+ with Linux desktop support, clang, cmake,
-  ninja, pkg-config, libgtk-3-dev, and libpulse-dev (optional; only needed for
-  audio *capture*, which this client does not use)
+  ninja, pkg-config, libgtk-3-dev, and libpulse-dev (needed for microphone
+  publishing; remote audio playback works with the runtime `libpulse0`)
 
 ## Run from a release tarball
 
@@ -31,6 +31,16 @@ flutter pub get
 flutter build linux --release
 ./build/linux/x64/release/bundle/glkvm
 ```
+
+## After connecting
+
+The session opens in a tab; the + button above the tab strip opens another
+device, and each tab keeps its own controller. The wrench menu holds send-keys
+chords, macros (with JSON export/import), the type-text panel and target
+keyboard layout, the mouse jiggler, OCR, device settings, frame recording,
+stream scaling and the fps/bitrate/RTT overlay, and a panic action that releases
+every held key. Virtual media supports browsing local files, upload progress,
+downloads and remote URLs.
 
 ## Finding a device
 

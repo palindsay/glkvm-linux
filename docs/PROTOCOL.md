@@ -113,7 +113,7 @@ Endpoints present in the firmware client (110 paths; the ones a client UI needs)
 |---|---|
 | info | `GET /api/info` (meta/server version, hw/model, streamer source + resolution, hid capabilities) |
 | power | `POST /api/atx/click?button=power\|power_long\|reset`, `POST /api/atx/power?action=on\|off\|off_hard\|reset_hard` |
-| streamer | `POST /api/streamer/set_params` (`video_format` 0=H.264, 1=H.265, plus bitrate/GOP), `GET /api/streamer/snapshot` (JPEG) |
+| streamer | `POST /api/streamer/set_params` (`video_format` 0=H.264, 1=H.265, plus bitrate/GOP), `GET /api/streamer/snapshot` (JPEG, or `ocr=1` for text/plain OCR with crop and language parameters) |
 | HID | `POST /api/hid/set_params` (`keymap`, `mouse_output=absolute\|relative`, jiggler) |
 | MSD | `POST /api/msd/set_connected?connected=0\|1`, `POST /api/msd/write_remote?url=`, `POST /api/msd/remove`, `GET /api/msd/read?image=`, `POST /api/msd/set_params` |
 | system | `/api/system/get_param`, `set_param`, `get_config`, `set_config`, `get_network_config`, `set_network_config`, `time`, `timezone`, `hostname`, `ssl_cert`, `otg_functions`, `capability` |
