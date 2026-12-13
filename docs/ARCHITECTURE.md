@@ -66,7 +66,9 @@ The dependency direction is one-way: `apps/glkvm` depends on `kvm_core`;
    reconnect with exponential backoff (bounded attempts); bad-link mode and
    Ctrl/Cmd swapping are applied inside `sendKey` so every input path honours
    them. Keyboard preferences persist with the connection settings.
-9. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
+9. **Multi-session**: `SessionTabsPage` keeps one `SessionPage` per tab in an
+   `IndexedStack`, each owning its own controller and teardown.
+10. **Peripherals**: virtual media (`/api/msd` state, `set_params`,
    `set_connected`), relative mouse (`/api/hid/set_params mouse_output`) and
    audio mute (received audio track `enabled`) are driven from the session
    controller and surfaced in the toolbar.

@@ -63,6 +63,22 @@ developers.
   `~/glkvm-recordings/<timestamp>/` for BIOS or boot evidence.
 - **Recent devices**: the last five hosts are offered as chips on the connect
   screen.
+- **Session tabs**: several machines can be open at once with a tab strip and
+  per-tab close, instead of one session at a time.
+- **Target keyboard layouts**: US, UK, German, French AZERTY, Spanish, Italian
+  and Russian ЙЦУКЕН for the type-text panel; shortcuts still send physical
+  key codes.
+- **OCR**: recognize text from the live frame with a language choice and an
+  optional crop, then copy it locally. This is the read direction of clipboard
+  sync.
+- **Device settings**: firmware and model, streamer resolution/FPS/quality and
+  the mouse mode, all applied through kvmd. Network, users and firmware updates
+  stay in the device web UI.
+- **Virtual-media workflow**: browse local files, upload with a progress bar,
+  download stored images, and attach a remote image by URL.
+- **Stream controls**: fit/fill/1:1 scaling and a live fps/bitrate/RTT overlay.
+- **Macro management**: edit, export and import macros as JSON.
+- **Panic key**: release every held key at once so a modifier cannot stick.
 - **Audio and mouse modes**: mute/unmute the remote machine's audio and switch
   the HID gadget between absolute and relative mouse output for games.
 - **Video and performance**: GPU external-texture rendering through Impeller,
@@ -91,8 +107,8 @@ Download or build `dist/glkvm-<version>-linux-x86_64.tar.gz`:
 
 ```bash
 ./tool/package.sh
-tar xzf dist/glkvm-1.3.0-linux-x86_64.tar.gz
-cd glkvm-1.3.0-linux-x86_64 && ./install.sh   # per-user install, no root
+tar xzf dist/glkvm-1.4.0-linux-x86_64.tar.gz
+cd glkvm-1.4.0-linux-x86_64 && ./install.sh   # per-user install, no root
 glkvm
 ```
 

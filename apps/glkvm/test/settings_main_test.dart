@@ -48,6 +48,8 @@ void main() {
         'releaseKeysImmediately',
         'swapCtrlCmd',
         'recentHosts',
+        'keyboardLayout',
+        'showHud',
       });
     });
 

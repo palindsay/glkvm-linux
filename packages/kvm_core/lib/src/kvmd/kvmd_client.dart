@@ -183,6 +183,74 @@ class KvmdClient {
     }
   }
 
+  /// `/api/msd/write?image=<name>` streaming variant: reports upload progress
+  /// as chunks are written, so a multi-gigabyte ISO shows real movement.
+  Future<void> uploadMsdImageStream(
+    String image,
+    Stream<List<int>> chunks, {
+    int? contentLength,
+    void Function(int sent, int? total)? onProgress,
+  }) async {
+    final uri = baseUri.replace(
+      path: '/api/msd/write',
+      queryParameters: {
+        'image': image,
+        if (_token != null) 'auth_token': _token!,
+      },
+    );
+    final request = await _client.openUrl('POST', uri);
+    request.headers.set(
+      HttpHeaders.contentTypeHeader,
+      'application/octet-stream',
+    );
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    if (_token != null) {
+      request.headers.set(HttpHeaders.cookieHeader, 'auth_token=$_token');
+      request.headers.set('token', _token!);
+    }
+    if (contentLength != null) request.contentLength = contentLength;
+    var sent = 0;
+    await for (final chunk in chunks) {
+      request.add(chunk);
+      sent += chunk.length;
+      onProgress?.call(sent, contentLength);
+    }
+    final response = await request.close();
+    final text = utf8.decode(await _readBody(response));
+    Map<String, dynamic> json;
+    try {
+      json = jsonDecode(text) as Map<String, dynamic>;
+    } on FormatException {
+      throw KvmdException(
+        'Malformed response from /api/msd/write',
+        statusCode: response.statusCode,
+      );
+    }
+    if (json['ok'] != true) {
+      final error = json['error'];
+      throw KvmdException(
+        error is String ? error : 'Upload failed',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
+  /// `/api/msd/read?image=<name>` - downloads an image stored on the device.
+  Future<List<int>> readMsdImage(String image) async {
+    final response = await _send(
+      'GET',
+      '/api/msd/read',
+      query: {'image': image},
+      authenticated: true,
+      accept: 'application/octet-stream',
+    );
+    final bytes = await _readBody(response);
+    if (response.statusCode != 200) {
+      throw KvmdException('Download failed', statusCode: response.statusCode);
+    }
+    return bytes;
+  }
+
   /// `/api/msd/write_remote?url=<url>` - attach a remote image by URL.
   Future<void> msdWriteRemote(String url) async {
     await _request('POST', '/api/msd/write_remote', query: {'url': url});
@@ -220,6 +288,36 @@ class KvmdClient {
       throw KvmdException('Snapshot failed', statusCode: response.statusCode);
     }
     return bytes;
+  }
+
+  /// `/api/streamer/snapshot?ocr=1` - runs OCR on the current frame and
+  /// returns the recognized text. Crop bounds are in source pixels.
+  Future<String> snapshotText({
+    String langs = 'eng',
+    int? left,
+    int? top,
+    int? right,
+    int? bottom,
+  }) async {
+    final response = await _send(
+      'GET',
+      '/api/streamer/snapshot',
+      query: {
+        'ocr': '1',
+        'ocr_langs': langs,
+        if (left != null) 'ocr_left': '$left',
+        if (top != null) 'ocr_top': '$top',
+        if (right != null) 'ocr_right': '$right',
+        if (bottom != null) 'ocr_bottom': '$bottom',
+      },
+      authenticated: true,
+      accept: 'text/plain',
+    );
+    final text = utf8.decode(await _readBody(response));
+    if (response.statusCode != 200) {
+      throw KvmdException('OCR failed', statusCode: response.statusCode);
+    }
+    return text;
   }
 
   /// Absolute URL of the event WebSocket for [KvmdEventsClient].

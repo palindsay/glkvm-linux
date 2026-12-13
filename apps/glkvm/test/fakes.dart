@@ -63,7 +63,9 @@ class FakeClient implements KvmdClient {
       calls.add('msdConnected:$connected');
 
   @override
-  Future<void> msdWriteRemote(String url) async {}
+  Future<void> msdWriteRemote(String url) async {
+    calls.add('msdWriteRemote:$url');
+  }
 
   bool failMsd = false;
 
@@ -93,6 +95,44 @@ class FakeClient implements KvmdClient {
       calls.add('msdEnabled:$enabled');
 
   final uploaded = <String, List<int>>{};
+  String ocrTextToReturn = 'BIOS Setup Utility';
+  final msdImages = <String, List<int>>{
+    'debian.iso': [1, 2, 3],
+  };
+
+  @override
+  Future<List<int>> readMsdImage(String image) async {
+    calls.add('readMsdImage:$image');
+    return msdImages[image] ?? const [];
+  }
+
+  @override
+  Future<String> snapshotText({
+    String langs = 'eng',
+    int? left,
+    int? top,
+    int? right,
+    int? bottom,
+  }) async {
+    calls.add('ocr:$langs');
+    return ocrTextToReturn;
+  }
+
+  @override
+  Future<void> uploadMsdImageStream(
+    String image,
+    Stream<List<int>> chunks, {
+    int? contentLength,
+    void Function(int sent, int? total)? onProgress,
+  }) async {
+    final bytes = <int>[];
+    await for (final chunk in chunks) {
+      bytes.addAll(chunk);
+      onProgress?.call(bytes.length, contentLength);
+    }
+    uploaded[image] = bytes;
+    calls.add('uploadMsdImage:$image');
+  }
 
   @override
   Future<void> uploadMsdImage(String image, List<int> bytes) async {

@@ -14,7 +14,7 @@ runs the format gate, both analyzers, kernel tests with coverage, app tests
 datachannel integration test, the release build and a headless launch
 screenshot. CI runs the same steps on every push to `main`.
 
-## Kernel coverage (96.1%, 938/976 lines)
+## Kernel coverage (95.3%, 992/1041 lines)
 
 | file | coverage |
 |---|---|
@@ -31,13 +31,13 @@ screenshot. CI runs the same steps on every push to `main`.
 | `janus/janus_signaling.dart` | 93.9% |
 | `discovery/subnet.dart` | 90.2% |
 | `hid/keyboard_actions.dart` | 100% |
-| **total** | **96.1%** |
+| **total** | **95.3%** |
 
 The remainder is `toString()` helpers, timeout branches that need a silent
 network, and four lines of `NetworkInterface.list` in `localSubnets` (the only
 dart:io call the tests cannot fake).
 
-## Kernel tests (124)
+## Kernel tests (134)
 
 Socket-level against real local servers, not mocked HTTP stacks:
 
@@ -63,7 +63,7 @@ Socket-level against real local servers, not mocked HTTP stacks:
   -> A -> TXT, missing records, duplicate services, lookup failures), merge and
   deduplication between mDNS and scan.
 
-## App tests (142, including 16 visual-regression goldens)
+## App tests (158, including 18 visual-regression goldens)
 
 - Session controller: auth, info, state channel, Janus start/watch, offer
   answer, candidates, HID routing, device state events, ATX and format changes,
@@ -77,7 +77,10 @@ Socket-level against real local servers, not mocked HTTP stacks:
   macros (add, send, delete, persistence, invalid rejection), session info,
   mouse jiggler start/stop, microphone toggle, keyboard options (bad-link,
   Ctrl/Cmd swap) with persistence, virtual-media upload, clipboard paste,
-  frame recording.
+  frame recording, keyboard layouts (AZERTY/QWERTZ/ЙЦУКЕН mapping), OCR with
+  clipboard copy, device settings, virtual-media URL attach/download, macro
+  edit/export/import, HUD and scaling toggles, panic key release, and session
+  tabs (add, switch, close).
 - Input surface: pointer down/up/scroll, key press/release, release on focus
   loss, non-interactive mode.
 - Connect page: validation, host normalization, 2FA field formatting and
@@ -92,8 +95,9 @@ Socket-level against real local servers, not mocked HTTP stacks:
 - Visual regression: goldens for the connect page (clean and validation error),
   discovery page (devices and empty), session page (full and collapsed toolbar),
   virtual-media dialog, send-keys dialog, macros dialog, type-text dialog,
-  session-info dialog, power confirmation, keyboard options, recent-host
-  connect screen, cloud two-factor dialog and cloud device list. Regenerate after an intentional UI
+  session-info dialog, power confirmation, keyboard options, OCR dialog,
+  device settings, recent-host connect screen, cloud two-factor dialog and
+  cloud device list. Regenerate after an intentional UI
   change with `make goldens`.
 
 ## Integration test (real Linux engine)

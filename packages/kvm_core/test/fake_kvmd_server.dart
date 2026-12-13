@@ -121,6 +121,16 @@ class FakeKvmdServer {
             },
           }),
         );
+      } else if (path == '/api/msd/read') {
+        request.response.headers.contentType = ContentType(
+          'application',
+          'octet-stream',
+        );
+        request.response.add([1, 2, 3, 4]);
+      } else if (path == '/api/streamer/snapshot' &&
+          request.uri.queryParameters['ocr'] == '1') {
+        request.response.headers.contentType = ContentType.text;
+        request.response.write('BIOS Setup Utility');
       } else if (path == '/api/streamer/snapshot') {
         request.response.headers.contentType = ContentType('image', 'jpeg');
         request.response.add([0xff, 0xd8, 0xff, 0xe0]);

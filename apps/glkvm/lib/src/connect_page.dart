@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'cloud_page.dart';
 import 'discovery_page.dart';
 import 'session/session_controller.dart';
-import 'session_page.dart';
+import 'session_tabs.dart';
 import 'settings.dart';
 
 /// Entry screen: pick a device host and credentials.
@@ -118,10 +118,11 @@ class _ConnectPageState extends State<ConnectPage> {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SessionPage(
+        builder: (_) => SessionTabsPage(
           baseUri: base,
           user: _user.text.trim(),
           password: _effectivePassword,
+          settingsDir: widget.settingsDir,
         ),
       ),
     );

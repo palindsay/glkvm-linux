@@ -25,8 +25,8 @@ them).
 2. Unpack and install per user (no root):
 
    ```bash
-   tar xzf glkvm-1.3.0-linux-x86_64.tar.gz
-   cd glkvm-1.3.0-linux-x86_64
+   tar xzf glkvm-1.4.0-linux-x86_64.tar.gz
+   cd glkvm-1.4.0-linux-x86_64
    ./install.sh
    ```
 
@@ -59,6 +59,15 @@ Then:
   press Upload.
 - **Record frames**: the wrench menu captures one JPEG every five seconds into
   `~/glkvm-recordings/`.
+- **OCR**: Recognize text reads the current frame (optionally a crop) and copies
+  the result to your clipboard.
+- **Layouts**: Keyboard options selects the target layout used for typed text.
+- **More machines**: the + button above the session opens another tab; close a
+  tab with its x.
+- **Scaling and HUD**: the wrench menu switches fit/fill/1:1 and toggles the
+  fps/bitrate/RTT overlay.
+- **Virtual media**: browse local files, upload with progress, download stored
+  images, or attach a remote URL.
 
 Nothing is stored except the host and user name, in
 `~/.config/glkvm-linux/settings.json`.

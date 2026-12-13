@@ -1,6 +1,6 @@
 name: kvm_core
 description: Flutter-free protocol kernel for GL.iNet GLKVM (PiKVM-derived kvmd) devices - auth, REST, WebSocket events, HID framing, Janus signaling and local-network discovery.
-version: 0.5.0
+version: 0.6.0
 publish_to: none
 
 environment:

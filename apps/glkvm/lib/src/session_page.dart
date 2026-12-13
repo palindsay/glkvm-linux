@@ -2,6 +2,7 @@
 // Copyright 2026 Phil Lindsay
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
@@ -10,6 +11,7 @@ import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'connect_page.dart';
+import 'device_dialogs.dart';
 import 'input_surface.dart';
 import 'keyboard_dialogs.dart';
 import 'settings.dart';
@@ -26,6 +28,7 @@ class SessionPage extends StatefulWidget {
     this.rebuild,
     this.settingsDir,
     this.clipboardReader,
+    this.clipboardWriter,
   });
 
   final Uri baseUri;
@@ -45,6 +48,9 @@ class SessionPage extends StatefulWidget {
   /// Reads the system clipboard; injectable for tests.
   final Future<String?> Function()? clipboardReader;
 
+  /// Writes to the system clipboard; injectable for tests.
+  final Future<void> Function(String text)? clipboardWriter;
+
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
@@ -62,6 +68,9 @@ class _SessionPageState extends State<SessionPage> {
   Timer? _recordTimer;
   int _recordedFrames = 0;
   String? _recordDir;
+  bool _showHud = false;
+  String _fitMode = 'contain';
+  Timer? _hudTimer;
   List<SavedMacro> _macros = const [];
   ConnectionSettings _settings = const ConnectionSettings();
 
@@ -97,6 +106,9 @@ class _SessionPageState extends State<SessionPage> {
     _macros = _settings.macros;
     _controller.releaseKeysImmediately = _settings.releaseKeysImmediately;
     _controller.swapCtrlCmd = _settings.swapCtrlCmd;
+    _controller.setKeyboardLayout(_settings.keyboardLayout);
+    _showHud = _settings.showHud;
+    if (_showHud) _startHud();
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
     _frameReportTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -129,8 +141,27 @@ class _SessionPageState extends State<SessionPage> {
     _frameTimes.clear();
   }
 
+  bool _errorNotified = false;
+
   void _onControllerChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final failed = _controller.phase == SessionPhase.error;
+    if (failed && !_errorNotified) {
+      _errorNotified = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _controller.errorMessage ?? 'Session connection failed',
+            ),
+          ),
+        );
+      });
+    } else if (!failed) {
+      _errorNotified = false;
+    }
   }
 
   /// Tears the failed session down and starts a fresh one with the same
@@ -152,6 +183,7 @@ class _SessionPageState extends State<SessionPage> {
     _frameReportTimer?.cancel();
     _jigglerTimer?.cancel();
     _recordTimer?.cancel();
+    _hudTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
@@ -159,20 +191,39 @@ class _SessionPageState extends State<SessionPage> {
 
   Widget _videoArea() {
     final renderer = _controller.peer.videoRenderer;
+    final fit = _fitMode == 'cover'
+        ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover
+        : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain;
     final Widget content = renderer is RTCVideoRenderer
-        ? RTCVideoView(
-            renderer,
-            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
-            mirror: false,
-          )
+        ? RTCVideoView(renderer, objectFit: fit, mirror: false)
         : const Center(child: CircularProgressIndicator());
     final streamer = _controller.streamerState;
+    final metrics = _controller.metrics;
+    final nativeWidth = metrics?.frameWidth ?? streamer?.width;
+    final nativeHeight = metrics?.frameHeight ?? streamer?.height;
     final aspect =
-        streamer?.width != null &&
-            streamer?.height != null &&
-            streamer!.height! > 0
-        ? streamer.width! / streamer.height!
+        nativeWidth != null && nativeHeight != null && nativeHeight > 0
+        ? nativeWidth / nativeHeight
         : 16 / 9;
+    if (_fitMode == 'native' && nativeWidth != null && nativeHeight != null) {
+      // 1:1 pixels: no scaling, so a 640x480 console stays legible on a
+      // 4K monitor instead of being stretched across it.
+      return RemoteInputSurface(
+        controller: _controller,
+        interactive: _controller.isStreaming,
+        contentAspect: aspect,
+        child: ColoredBox(
+          color: Colors.black,
+          child: Center(
+            child: SizedBox(
+              width: nativeWidth.toDouble(),
+              height: nativeHeight.toDouble(),
+              child: content,
+            ),
+          ),
+        ),
+      );
+    }
     return RemoteInputSurface(
       controller: _controller,
       interactive: _controller.isStreaming,
@@ -333,6 +384,16 @@ class _SessionPageState extends State<SessionPage> {
             _openPaste();
           case 'jiggler':
             _toggleJiggler();
+          case 'ocr':
+            _openOcr();
+          case 'device':
+            _openDeviceSettings();
+          case 'hud':
+            _toggleHud();
+          case 'fit':
+            _cycleFit();
+          case 'panic':
+            _controller.releaseAllKeys();
           case 'keyboard':
             _openKeyboardOptions();
           case 'record':
@@ -392,6 +453,52 @@ class _SessionPageState extends State<SessionPage> {
               _recording ? Icons.stop_circle : Icons.fiber_manual_record,
             ),
             title: Text(_recording ? 'Stop frame recording' : 'Record frames'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'ocr',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.document_scanner),
+            title: Text('Recognize text (OCR)'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'device',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.settings_ethernet),
+            title: Text('Device settings'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'hud',
+          child: ListTile(
+            dense: true,
+            leading: Icon(_showHud ? Icons.visibility_off : Icons.visibility),
+            title: Text(_showHud ? 'Hide stream HUD' : 'Show stream HUD'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'fit',
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.fit_screen),
+            title: Text(
+              'Scaling: ${_fitMode == 'contain'
+                  ? 'fit'
+                  : _fitMode == 'cover'
+                  ? 'fill'
+                  : '1:1'}',
+            ),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'panic',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.back_hand),
+            title: Text('Release all keys'),
           ),
         ),
         const PopupMenuItem(
@@ -505,6 +612,34 @@ class _SessionPageState extends State<SessionPage> {
             _addMacro(macro);
             setDialogState(() {});
           },
+          onEdit: (macro, updated) {
+            setState(() {
+              _macros = [
+                for (final existing in _macros)
+                  if (existing.name == macro.name) updated else existing,
+              ];
+            });
+            _persistMacros();
+            setDialogState(() {});
+          },
+          onImport: () async {
+            final imported = await _importMacros();
+            if (!mounted) return;
+            if (imported != null) {
+              setState(() {
+                for (final macro in imported) {
+                  _macros = [
+                    for (final existing in _macros)
+                      if (existing.name != macro.name) existing,
+                    macro,
+                  ];
+                }
+              });
+              _persistMacros();
+              setDialogState(() {});
+            }
+          },
+          onExport: () => _exportMacros(),
         ),
       ),
     );
@@ -522,6 +657,51 @@ class _SessionPageState extends State<SessionPage> {
     _persistMacros();
   }
 
+  String get _macroFile =>
+      '${Platform.environment['HOME'] ?? '.'}/glkvm-macros.json';
+
+  /// Reads a macro export and returns the valid entries, or null on failure.
+  Future<List<SavedMacro>?> _importMacros() async {
+    try {
+      final raw = await File(_macroFile).readAsString();
+      final json = jsonDecode(raw);
+      if (json is! List) throw const FormatException('expected a list');
+      final macros = <SavedMacro>[];
+      for (final entry in json) {
+        final macro = SavedMacro.fromJson(entry);
+        if (macro != null) macros.add(macro);
+      }
+      if (macros.isEmpty) throw const FormatException('no valid macros');
+      _controller.onLog('Imported ${macros.length} macros from $_macroFile');
+      return macros;
+    } catch (error) {
+      _controller.onLog('Macro import failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Macro import failed: $error')));
+      }
+      return null;
+    }
+  }
+
+  Future<void> _exportMacros() async {
+    try {
+      await File(_macroFile).writeAsString(
+        jsonEncode([for (final macro in _macros) macro.toJson()]),
+        flush: true,
+      );
+      _controller.onLog('Exported ${_macros.length} macros to $_macroFile');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Macros exported to $_macroFile')),
+        );
+      }
+    } catch (error) {
+      _controller.onLog('Macro export failed: $error');
+    }
+  }
+
   void _persistMacros() {
     _settings = _settings.copyWith(macros: _macros);
     _settings.save(dir: widget.settingsDir);
@@ -533,17 +713,25 @@ class _SessionPageState extends State<SessionPage> {
       builder: (_) => KeyboardOptionsDialog(
         releaseKeysImmediately: _controller.releaseKeysImmediately,
         swapCtrlCmd: _controller.swapCtrlCmd,
-        onChanged: ({required releaseKeysImmediately, required swapCtrlCmd}) {
-          setState(() {
-            _controller.releaseKeysImmediately = releaseKeysImmediately;
-            _controller.swapCtrlCmd = swapCtrlCmd;
-          });
-          _settings = _settings.copyWith(
-            releaseKeysImmediately: releaseKeysImmediately,
-            swapCtrlCmd: swapCtrlCmd,
-          );
-          _settings.save(dir: widget.settingsDir);
-        },
+        layoutId: _settings.keyboardLayout,
+        onChanged:
+            ({
+              required releaseKeysImmediately,
+              required swapCtrlCmd,
+              required layoutId,
+            }) {
+              setState(() {
+                _controller.releaseKeysImmediately = releaseKeysImmediately;
+                _controller.swapCtrlCmd = swapCtrlCmd;
+                _controller.setKeyboardLayout(layoutId);
+              });
+              _settings = _settings.copyWith(
+                releaseKeysImmediately: releaseKeysImmediately,
+                swapCtrlCmd: swapCtrlCmd,
+                keyboardLayout: layoutId,
+              );
+              _settings.save(dir: widget.settingsDir);
+            },
       ),
     );
   }
@@ -553,6 +741,7 @@ class _SessionPageState extends State<SessionPage> {
   void _toggleRecording() {
     if (_recording) {
       _recordTimer?.cancel();
+      _hudTimer?.cancel();
       setState(() => _recording = false);
       _controller.onLog('Frame recording stopped: $_recordedFrames frames');
       return;
@@ -572,6 +761,7 @@ class _SessionPageState extends State<SessionPage> {
     }
     _controller.onLog('Frame recording started: $_recordDir');
     _recordTimer?.cancel();
+    _hudTimer?.cancel();
     _recordTimer = Timer.periodic(frameRecordInterval, (_) async {
       try {
         _recordedFrames++;
@@ -581,6 +771,93 @@ class _SessionPageState extends State<SessionPage> {
         if (mounted) setState(() {});
       } catch (error) {
         _controller.onLog('Frame capture failed: $error');
+      }
+    });
+  }
+
+  Future<void> _openOcr() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => OcrDialog(
+        controller: _controller,
+        clipboardWriter: widget.clipboardWriter,
+      ),
+    );
+  }
+
+  Future<void> _openDeviceSettings() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DeviceSettingsDialog(controller: _controller),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _toggleHud() {
+    setState(() => _showHud = !_showHud);
+    if (_showHud) {
+      _startHud();
+    } else {
+      _hudTimer?.cancel();
+    }
+    _settings = _settings.copyWith(showHud: _showHud);
+    _settings.save(dir: widget.settingsDir);
+  }
+
+  void _cycleFit() {
+    setState(() {
+      _fitMode = switch (_fitMode) {
+        'contain' => 'cover',
+        'cover' => 'native',
+        _ => 'contain',
+      };
+    });
+    _controller.onLog('Video scaling: $_fitMode');
+  }
+
+  Widget _hud() {
+    final metrics = _controller.metrics;
+    String fmt(double? value, String unit) =>
+        value == null ? '--' : '${value.toStringAsFixed(0)}$unit';
+    return Positioned(
+      left: 12,
+      bottom: 12,
+      child: IgnorePointer(
+        child: Container(
+          key: const Key('stream-hud'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${fmt(metrics?.framesPerSecond, ' fps')}  '
+                '${fmt(metrics?.bitrateKbps, ' kbps')}  '
+                '${fmt(metrics?.roundTripMillis, ' ms RTT')}',
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Polls stream statistics while the HUD is visible.
+  void _startHud() {
+    _hudTimer?.cancel();
+    _hudTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      try {
+        await _controller.pollMetrics();
+      } catch (_) {
+        // Metrics are advisory; a failed poll must not disturb the session.
       }
     });
   }
@@ -621,6 +898,7 @@ class _SessionPageState extends State<SessionPage> {
     setState(() => _jiggler = !_jiggler);
     _jigglerTimer?.cancel();
     _recordTimer?.cancel();
+    _hudTimer?.cancel();
     if (!_jiggler) return;
     _controller.onLog('Mouse jiggler started');
     _jigglerTimer = Timer.periodic(jigglerInterval, (_) {
@@ -779,6 +1057,7 @@ class _SessionPageState extends State<SessionPage> {
             child: Stack(
               children: [
                 Positioned.fill(child: _videoArea()),
+                if (_showHud) _hud(),
                 // Immersive mode hides the toolbar, so keep a floating exit
                 // affordance; otherwise there is no way back.
                 if (_immersive)
@@ -879,12 +1158,17 @@ class _MsdDialogState extends State<_MsdDialog> {
   bool _loading = true;
   String? _error;
   final _uploadPath = TextEditingController();
+  final _remoteUrl = TextEditingController();
   bool _uploading = false;
+  double? _uploadProgress;
   String? _uploadError;
+  String? _downloading;
+  String? _remoteError;
 
   @override
   void dispose() {
     _uploadPath.dispose();
+    _remoteUrl.dispose();
     super.dispose();
   }
 
@@ -893,16 +1177,77 @@ class _MsdDialogState extends State<_MsdDialog> {
     if (path.isEmpty) return;
     setState(() {
       _uploading = true;
+      _uploadProgress = 0;
       _uploadError = null;
     });
     try {
-      await widget.controller.uploadMsdImage(path);
+      await widget.controller.uploadMsdImage(
+        path,
+        onProgress: (sent, total) {
+          if (!mounted) return;
+          setState(() {
+            _uploadProgress = total == null || total == 0
+                ? null
+                : (sent / total).clamp(0.0, 1.0);
+          });
+        },
+      );
       await _load();
       if (mounted) setState(() => _uploadPath.clear());
     } catch (error) {
       if (mounted) setState(() => _uploadError = '$error');
     } finally {
-      if (mounted) setState(() => _uploading = false);
+      if (mounted) {
+        setState(() {
+          _uploading = false;
+          _uploadProgress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _pickPath() async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (_) => _PathPickerDialog(start: _uploadPath.text.trim()),
+    );
+    if (picked != null && mounted) {
+      setState(() => _uploadPath.text = picked);
+    }
+  }
+
+  Future<void> _download(String image) async {
+    setState(() => _downloading = image);
+    try {
+      final home = Platform.environment['HOME'] ?? '.';
+      final dir = Directory('$home/glkvm-downloads')
+        ..createSync(recursive: true);
+      final path = await widget.controller.downloadMsdImage(image, dir.path);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Downloaded $image to $path')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Download failed: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = null);
+    }
+  }
+
+  Future<void> _mountUrl() async {
+    final url = _remoteUrl.text.trim();
+    if (url.isEmpty) return;
+    setState(() => _remoteError = null);
+    try {
+      await widget.controller.mountMsdUrl(url);
+      await _load();
+      if (mounted) setState(() => _remoteUrl.clear());
+    } catch (error) {
+      if (mounted) setState(() => _remoteError = '$error');
     }
   }
 
@@ -938,115 +1283,304 @@ class _MsdDialogState extends State<_MsdDialog> {
     await _load();
   }
 
+  String _size(int? bytes) {
+    if (bytes == null) return 'unknown';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    var value = bytes.toDouble();
+    var unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return '${value.toStringAsFixed(value >= 10 ? 0 : 1)} ${units[unit]}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = _state;
     return AlertDialog(
       title: const Text('Virtual media'),
       content: SizedBox(
-        width: 420,
-        height: 320,
+        width: 560,
+        height: 560,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
             ? Center(child: Text(_error!))
             : state == null
             ? const Center(child: Text('No state'))
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    state.connected == true
-                        ? 'Attached: ${state.image ?? 'none'}'
-                        : 'Not attached',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  if (state.connected == true)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        key: const Key('msd-detach'),
-                        onPressed: _unmount,
-                        icon: const Icon(Icons.eject),
-                        label: const Text('Detach'),
-                      ),
-                    ),
-                  const Divider(),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const Key('msd-upload-path'),
-                          controller: _uploadPath,
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                            hintText:
-                                'Local image path (e.g. ~/isos/tools.iso)',
+            : SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            state.connected == true
+                                ? 'Attached: ${state.image ?? 'none'}'
+                                : 'Not attached',
+                            style: Theme.of(context).textTheme.bodyMedium,
                           ),
-                          onSubmitted: (_) => _upload(),
+                        ),
+                        Text(
+                          'Free ${_size(state.free)}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ],
+                    ),
+                    if (state.connected == true)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const Key('msd-detach'),
+                          onPressed: _unmount,
+                          icon: const Icon(Icons.eject),
+                          label: const Text('Detach'),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        key: const Key('msd-upload-button'),
-                        onPressed: _uploading ? null : _upload,
-                        icon: _uploading
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.upload_file),
-                        label: const Text('Upload'),
+                    const Divider(),
+                    const Text('Images on the device'),
+                    if (state.images.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('No images stored'),
+                      )
+                    else
+                      for (final image in state.images)
+                        ListTile(
+                          key: Key('msd-image-$image'),
+                          dense: true,
+                          leading: Icon(
+                            image == state.image
+                                ? Icons.album
+                                : Icons.album_outlined,
+                          ),
+                          title: Text(image),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                key: Key('msd-mount-$image'),
+                                tooltip: 'Attach $image as read-only CD-ROM',
+                                icon: const Icon(Icons.play_circle_outline),
+                                onPressed: () => _mount(image),
+                              ),
+                              IconButton(
+                                key: Key('msd-download-$image'),
+                                tooltip: 'Download $image',
+                                icon: _downloading == image
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.download),
+                                onPressed: _downloading == null
+                                    ? () => _download(image)
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                    const Divider(),
+                    const Text('Upload a local image'),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('msd-upload-path'),
+                            controller: _uploadPath,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                              hintText: 'Path to an ISO/IMG',
+                            ),
+                            onSubmitted: (_) => _upload(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          key: const Key('msd-browse-button'),
+                          onPressed: _uploading ? null : _pickPath,
+                          child: const Text('Browse'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          key: const Key('msd-upload-button'),
+                          onPressed: _uploading ? null : _upload,
+                          icon: const Icon(Icons.upload_file, size: 18),
+                          label: const Text('Upload'),
+                        ),
+                      ],
+                    ),
+                    if (_uploadProgress != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: LinearProgressIndicator(value: _uploadProgress),
+                      )
+                    else if (_uploading)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: LinearProgressIndicator(),
                       ),
-                    ],
-                  ),
-                  if (_uploadError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        _uploadError!,
-                        style: const TextStyle(
-                          color: Colors.redAccent,
-                          fontSize: 12,
+                    if (_uploadError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          _uploadError!,
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: state.images.isEmpty
-                        ? const Center(child: Text('No images on the device'))
-                        : ListView.builder(
-                            itemCount: state.images.length,
-                            itemBuilder: (context, index) {
-                              final image = state.images[index];
-                              return ListTile(
-                                key: Key('msd-image-$image'),
-                                dense: true,
-                                leading: const Icon(Icons.insert_drive_file),
-                                title: Text(image),
-                                trailing: image == state.image
-                                    ? const Icon(Icons.check)
-                                    : TextButton(
-                                        onPressed: () => _mount(image),
-                                        child: const Text('Mount'),
-                                      ),
-                              );
-                            },
+                    const SizedBox(height: 12),
+                    const Text('Attach a remote image by URL'),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('msd-remote-url'),
+                            controller: _remoteUrl,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                              hintText: 'https://example.org/debian.iso',
+                            ),
+                            onSubmitted: (_) => _mountUrl(),
                           ),
-                  ),
-                ],
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          key: const Key('msd-remote-button'),
+                          onPressed: _mountUrl,
+                          icon: const Icon(Icons.link),
+                          label: const Text('Attach'),
+                        ),
+                      ],
+                    ),
+                    if (_remoteError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          _remoteError!,
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
       ),
       actions: [
         TextButton(
           key: const Key('msd-close'),
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Minimal local file browser for picking an image to upload.
+class _PathPickerDialog extends StatefulWidget {
+  const _PathPickerDialog({required this.start});
+
+  final String start;
+
+  @override
+  State<_PathPickerDialog> createState() => _PathPickerDialogState();
+}
+
+class _PathPickerDialogState extends State<_PathPickerDialog> {
+  late Directory _dir;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final home = Platform.environment['HOME'] ?? '.';
+    var start = widget.start;
+    if (start.isEmpty) start = home;
+    if (start.endsWith('/')) start = start.substring(0, start.length - 1);
+    final dir = Directory(start);
+    _dir = dir.existsSync() ? dir : Directory(home);
+  }
+
+  void _go(Directory dir) {
+    setState(() {
+      _dir = dir;
+      _error = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    List<FileSystemEntity> entries;
+    try {
+      entries = _dir.listSync()..sort((a, b) => a.path.compareTo(b.path));
+    } catch (error) {
+      entries = const [];
+      _error = '$error';
+    }
+    return AlertDialog(
+      title: Text(_dir.path),
+      content: SizedBox(
+        width: 560,
+        height: 380,
+        child: Column(
+          children: [
+            if (_error != null)
+              Text(
+                _error!,
+                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+              ),
+            Expanded(
+              child: ListView(
+                children: [
+                  ListTile(
+                    key: const Key('picker-up'),
+                    dense: true,
+                    leading: const Icon(Icons.arrow_upward),
+                    title: const Text('..'),
+                    onTap: () => _go(_dir.parent),
+                  ),
+                  for (final entry in entries)
+                    if (entry is Directory)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.folder),
+                        title: Text(entry.path.split('/').last),
+                        onTap: () => _go(entry),
+                      ),
+                  for (final entry in entries)
+                    if (entry is File)
+                      ListTile(
+                        key: Key('picker-file-${entry.path}'),
+                        dense: true,
+                        leading: const Icon(Icons.insert_drive_file),
+                        title: Text(entry.path.split('/').last),
+                        subtitle: Text('${entry.lengthSync()} bytes'),
+                        onTap: () => Navigator.of(context).pop(entry.path),
+                      ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
         ),
       ],
     );

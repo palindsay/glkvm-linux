@@ -378,4 +378,32 @@ void main() {
       matchesGoldenFile('goldens/keyboard_options_dialog.png'),
     );
   });
+
+  testWidgets('OCR dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await openTools(tester);
+    await tester.tap(find.text('Recognize text (OCR)'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/ocr_dialog.png'),
+    );
+  });
+
+  testWidgets('device settings dialog', (tester) async {
+    await setSurface(tester, width: 1600);
+    await tester.pumpWidget(MaterialApp(home: await sessionPage()));
+    await tester.pump();
+    await openTools(tester);
+    await tester.tap(find.text('Device settings'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(AlertDialog),
+      matchesGoldenFile('goldens/device_settings_dialog.png'),
+    );
+  });
 }

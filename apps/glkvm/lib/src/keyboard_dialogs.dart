@@ -302,12 +302,22 @@ class MacrosDialog extends StatefulWidget {
     required this.onSend,
     required this.onDelete,
     required this.onAdd,
+    required this.onEdit,
+    required this.onImport,
+    required this.onExport,
   });
 
   final List<SavedMacro> macros;
   final void Function(List<String> codes) onSend;
   final void Function(SavedMacro macro) onDelete;
   final void Function(SavedMacro macro) onAdd;
+  final void Function(SavedMacro macro, SavedMacro updated) onEdit;
+
+  /// Loads macros from the export file and merges them.
+  final void Function() onImport;
+
+  /// Writes the current macros to a file and reports the path.
+  final void Function() onExport;
 
   @override
   State<MacrosDialog> createState() => _MacrosDialogState();
@@ -323,6 +333,84 @@ class _MacrosDialogState extends State<MacrosDialog> {
     _name.dispose();
     _combo.dispose();
     super.dispose();
+  }
+
+  Future<void> _edit(SavedMacro macro) async {
+    final name = TextEditingController(text: macro.name);
+    final combo = TextEditingController(text: macro.combo);
+    String? error;
+    final updated = await showDialog<SavedMacro>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Edit ${macro.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('edit-macro-name'),
+                controller: name,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('edit-macro-combo'),
+                controller: combo,
+                decoration: const InputDecoration(
+                  labelText: 'Shortcut',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    error!,
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('save-macro-edit'),
+              onPressed: () {
+                final newName = name.text.trim();
+                final newCombo = combo.text.trim();
+                if (newName.isEmpty || newCombo.isEmpty) {
+                  setDialogState(
+                    () => error = 'Name and shortcut are required',
+                  );
+                  return;
+                }
+                try {
+                  parseCombo(newCombo);
+                } on FormatException catch (e) {
+                  setDialogState(() => error = e.message);
+                  return;
+                }
+                Navigator.of(context)
+                    .pop(SavedMacro(name: newName, combo: newCombo));
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    name.dispose();
+    combo.dispose();
+    if (updated != null) widget.onEdit(macro, updated);
   }
 
   void _add() {
@@ -379,6 +467,12 @@ class _MacrosDialogState extends State<MacrosDialog> {
                                 icon: const Icon(Icons.send, size: 18),
                                 onPressed: () =>
                                     widget.onSend(parseCombo(macro.combo)),
+                              ),
+                              IconButton(
+                                key: Key('macro-edit-${macro.name}'),
+                                tooltip: 'Edit ${macro.name}',
+                                icon: const Icon(Icons.edit, size: 18),
+                                onPressed: () => _edit(macro),
                               ),
                               IconButton(
                                 key: Key('macro-delete-${macro.name}'),
@@ -442,6 +536,18 @@ class _MacrosDialogState extends State<MacrosDialog> {
         ),
       ),
       actions: [
+        TextButton.icon(
+          key: const Key('import-macros-button'),
+          onPressed: widget.onImport,
+          icon: const Icon(Icons.file_open, size: 18),
+          label: const Text('Import'),
+        ),
+        TextButton.icon(
+          key: const Key('export-macros-button'),
+          onPressed: widget.onExport,
+          icon: const Icon(Icons.save_alt, size: 18),
+          label: const Text('Export'),
+        ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
@@ -550,14 +656,17 @@ class KeyboardOptionsDialog extends StatefulWidget {
     super.key,
     required this.releaseKeysImmediately,
     required this.swapCtrlCmd,
+    required this.layoutId,
     required this.onChanged,
   });
 
   final bool releaseKeysImmediately;
   final bool swapCtrlCmd;
+  final String layoutId;
   final void Function({
     required bool releaseKeysImmediately,
     required bool swapCtrlCmd,
+    required String layoutId,
   })
   onChanged;
 
@@ -568,9 +677,13 @@ class KeyboardOptionsDialog extends StatefulWidget {
 class _KeyboardOptionsDialogState extends State<KeyboardOptionsDialog> {
   late bool _release = widget.releaseKeysImmediately;
   late bool _swap = widget.swapCtrlCmd;
+  late String _layout = widget.layoutId;
 
-  void _apply() =>
-      widget.onChanged(releaseKeysImmediately: _release, swapCtrlCmd: _swap);
+  void _apply() => widget.onChanged(
+    releaseKeysImmediately: _release,
+    swapCtrlCmd: _swap,
+    layoutId: _layout,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -582,6 +695,28 @@ class _KeyboardOptionsDialogState extends State<KeyboardOptionsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            DropdownButtonFormField<String>(
+              key: const Key('layout-dropdown'),
+              initialValue: keyboardLayouts.containsKey(_layout)
+                  ? _layout
+                  : 'us',
+              decoration: const InputDecoration(
+                labelText: 'Target keyboard layout',
+                helperText:
+                    'Used when typing text; shortcuts send physical keys.',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final layout in keyboardLayouts.values)
+                  DropdownMenuItem(value: layout.id, child: Text(layout.label)),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _layout = value);
+                _apply();
+              },
+            ),
+            const SizedBox(height: 8),
             SwitchListTile(
               key: const Key('bad-link-switch'),
               contentPadding: EdgeInsets.zero,

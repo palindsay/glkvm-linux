@@ -3,6 +3,35 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog, and the project adheres to Semantic Versioning.
 
+## [1.4.0] - 2026-12-12
+
+### Added
+
+- Session tabs: open several devices at once with a tab strip and per-tab close.
+- Target keyboard layouts for typed text: US, UK, German QWERTZ, French AZERTY,
+  Spanish, Italian and Russian ЙЦУКЕН, persisted in settings.
+- OCR: recognize text from the live frame with language and crop options and
+  copy the result locally.
+- Device settings dialog: model, firmware, target power, streamer
+  resolution/FPS/quality and mouse mode.
+- Virtual-media workflow: local file browser, upload progress, image download
+  and remote URL attach (`/api/msd/write_remote`).
+- Stream controls: fit/fill/1:1 scaling and a fps/bitrate/RTT overlay.
+- Macro editing plus JSON export/import.
+- Panic action that releases every held key.
+- Error toasts for session failures.
+
+### Kernel
+
+- `snapshotText` (OCR), `readMsdImage`, streaming `uploadMsdImageStream` with
+  progress, and layout-aware `textKeyEvents`.
+- Kernel 0.6.0; app 1.4.0.
+
+### Documentation
+
+- README, QUICKSTART and ARCHITECTURE describe tabs, layouts, OCR, device
+  settings, virtual-media workflow and stream controls.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added

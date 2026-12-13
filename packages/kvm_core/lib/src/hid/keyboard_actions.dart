@@ -8,6 +8,7 @@
 /// of press/release events without a client-side layout table.
 library;
 
+import 'keyboard_layouts.dart';
 import 'keymap.dart';
 
 /// One key state transition.
@@ -165,25 +166,56 @@ const Map<String, ({String code, bool shift})> _charMap = {
 };
 
 /// Expands [text] into press/release events for every character this client can
-/// type. Characters with no mapping (non-ASCII, emoji) are skipped and reported
-/// in [skipped].
-List<HidKeyEvent> textKeyEvents(String text, {List<String>? skipped}) {
+/// type on the target layout. Characters the layout cannot produce (emoji,
+/// characters on an AltGr layer the client does not model) are skipped and
+/// reported in [skipped].
+///
+/// [layout] defaults to US QWERTY; physical key events are unaffected because
+/// they already carry `KeyboardEvent.code` values.
+List<HidKeyEvent> textKeyEvents(
+  String text, {
+  KeyboardLayout layout = usLayout,
+  List<String>? skipped,
+}) {
   final events = <HidKeyEvent>[];
   for (final rune in text.runes) {
     final char = String.fromCharCode(rune);
-    final lower = char.toLowerCase();
-    final letter = RegExp(r'^[a-z]$').hasMatch(lower);
-    final ({String code, bool shift})? mapping;
-    if (letter) {
-      mapping = (code: 'Key${lower.toUpperCase()}', shift: char != lower);
-    } else {
-      mapping = _charMap[char];
+    if (char == ' ' || char == '\n' || char == '\r' || char == '\t') {
+      final code = char == ' '
+          ? 'Space'
+          : char == '\t'
+          ? 'Tab'
+          : 'Enter';
+      events.addAll(comboEvents([code]));
+      continue;
     }
-    if (mapping == null) {
+    final KeyStroke? stroke;
+    if (layout.id == 'us') {
+      final lower = char.toLowerCase();
+      if (RegExp(r'^[a-z]$').hasMatch(lower)) {
+        stroke = (
+          code: 'Key${lower.toUpperCase()}',
+          shift: char != lower,
+          altGr: false,
+        );
+      } else {
+        final base = _charMap[char];
+        stroke = base == null
+            ? null
+            : (code: base.code, shift: base.shift, altGr: false);
+      }
+    } else {
+      stroke = layout.strokeFor(char);
+    }
+    if (stroke == null) {
       skipped?.add(char);
       continue;
     }
-    final codes = mapping.shift ? ['ShiftLeft', mapping.code] : [mapping.code];
+    final codes = <String>[
+      if (stroke.altGr) 'AltRight',
+      if (stroke.shift) 'ShiftLeft',
+      stroke.code,
+    ];
     events.addAll(comboEvents(codes));
   }
   return events;

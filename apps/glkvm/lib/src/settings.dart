@@ -36,6 +36,8 @@ class ConnectionSettings {
     this.releaseKeysImmediately = false,
     this.swapCtrlCmd = false,
     this.recentHosts = const [],
+    this.keyboardLayout = 'us',
+    this.showHud = false,
   });
 
   final String host;
@@ -50,6 +52,12 @@ class ConnectionSettings {
 
   /// Recently used hosts, newest first, capped at five.
   final List<String> recentHosts;
+
+  /// Target keyboard layout id for typed text.
+  final String keyboardLayout;
+
+  /// Whether the live latency/quality overlay is shown.
+  final bool showHud;
 
   /// Directory holding `settings.json`. Defaults to `$HOME/.config/glkvm-linux`;
   /// tests pass a temporary directory.
@@ -91,6 +99,8 @@ class ConnectionSettings {
         releaseKeysImmediately: json['releaseKeysImmediately'] == true,
         swapCtrlCmd: json['swapCtrlCmd'] == true,
         recentHosts: List.unmodifiable(recent.take(5)),
+        keyboardLayout: json['keyboardLayout'] as String? ?? 'us',
+        showHud: json['showHud'] == true,
       );
     } catch (_) {
       return const ConnectionSettings();
@@ -107,6 +117,8 @@ class ConnectionSettings {
           'releaseKeysImmediately': releaseKeysImmediately,
           'swapCtrlCmd': swapCtrlCmd,
           'recentHosts': recentHosts,
+          'keyboardLayout': keyboardLayout,
+          'showHud': showHud,
         }),
       );
     } catch (_) {
@@ -121,6 +133,8 @@ class ConnectionSettings {
     bool? releaseKeysImmediately,
     bool? swapCtrlCmd,
     List<String>? recentHosts,
+    String? keyboardLayout,
+    bool? showHud,
   }) {
     return ConnectionSettings(
       host: host ?? this.host,
@@ -130,6 +144,8 @@ class ConnectionSettings {
           releaseKeysImmediately ?? this.releaseKeysImmediately,
       swapCtrlCmd: swapCtrlCmd ?? this.swapCtrlCmd,
       recentHosts: recentHosts ?? this.recentHosts,
+      keyboardLayout: keyboardLayout ?? this.keyboardLayout,
+      showHud: showHud ?? this.showHud,
     );
   }
 

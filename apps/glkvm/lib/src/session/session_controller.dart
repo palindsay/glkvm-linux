@@ -39,6 +39,9 @@ class SessionController extends ChangeNotifier {
   void Function(String message) onLog;
 
   int videoFormat;
+
+  /// Target keyboard layout used for typed text (physical keys are unaffected).
+  KeyboardLayout keyboardLayout = usLayout;
   int orientation;
 
   SessionPhase phase = SessionPhase.idle;
@@ -249,7 +252,11 @@ class SessionController extends ChangeNotifier {
   /// client cannot map (non-ASCII) are skipped and reported in the log.
   Future<void> typeText(String text) async {
     final skipped = <String>[];
-    final events = textKeyEvents(text, skipped: skipped);
+    final events = textKeyEvents(
+      text,
+      layout: keyboardLayout,
+      skipped: skipped,
+    );
     if (skipped.isNotEmpty) {
       onLog('Typed text skipped unsupported characters: ${skipped.join()}');
     }
@@ -262,8 +269,15 @@ class SessionController extends ChangeNotifier {
     onLog('Typed ${text.length} characters');
   }
 
+  final Set<String> _held = <String>{};
+
   void sendKey(String code, {required bool state}) {
     final mapped = swapCtrlCmd ? _swapCtrlMeta(code) : code;
+    if (state) {
+      _held.add(mapped);
+    } else {
+      _held.remove(mapped);
+    }
     _emitKey(mapped, state: state);
     if (releaseKeysImmediately && state) {
       _emitKey(mapped, state: false);
@@ -387,15 +401,82 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Uploads a local file to the device's virtual-media storage under its
-  /// basename, then refreshes the MSD state.
-  Future<void> uploadMsdImage(String localPath) async {
+  /// basename, then refreshes the MSD state. [onProgress] receives bytes sent
+  /// and the total size.
+  Future<void> uploadMsdImage(
+    String localPath, {
+    void Function(int sent, int? total)? onProgress,
+  }) async {
     final file = File(localPath);
     final name = file.uri.pathSegments.last;
     if (name.isEmpty) throw ArgumentError.value(localPath, 'localPath');
-    final bytes = await file.readAsBytes();
-    await client.uploadMsdImage(name, bytes);
-    onLog('Uploaded $name (${bytes.length} bytes)');
+    final size = await file.length();
+    await client.uploadMsdImageStream(
+      name,
+      file.openRead().map((chunk) => chunk),
+      contentLength: size,
+      onProgress: onProgress,
+    );
+    onLog('Uploaded $name ($size bytes)');
     await refreshMsd();
+  }
+
+  /// Downloads an image stored on the device into [directory].
+  Future<String> downloadMsdImage(String image, String directory) async {
+    final bytes = await client.readMsdImage(image);
+    final path = '$directory/$image';
+    await File(path).writeAsBytes(bytes, flush: true);
+    onLog('Downloaded $image (${bytes.length} bytes) to $path');
+    return path;
+  }
+
+  /// Attaches a remote image by URL through `/api/msd/write_remote`.
+  Future<void> mountMsdUrl(String url) async {
+    await client.msdWriteRemote(url);
+    onLog('Attached remote image $url');
+    await refreshMsd();
+  }
+
+  /// Runs OCR on the current frame and returns the recognized text.
+  Future<String> ocrText({
+    String langs = 'eng',
+    int? left,
+    int? top,
+    int? right,
+    int? bottom,
+  }) async {
+    final text = await client.snapshotText(
+      langs: langs,
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+    );
+    onLog('OCR ($langs) returned ${text.trim().length} characters');
+    return text;
+  }
+
+  /// Changes a streamer parameter (resolution, fps, quality) on the device.
+  Future<void> setStreamerParams(Map<String, Object?> params) async {
+    await client.setStreamerParams(params);
+    onLog('Streamer params: $params');
+  }
+
+  /// Releases every key the client currently holds, so a panic action cannot
+  /// leave a modifier stuck down on the target.
+  void releaseAllKeys() {
+    for (final code in [..._held]) {
+      _emitKey(code, state: false);
+    }
+    _held.clear();
+    onLog('Released ${_held.isEmpty ? 'all held keys' : 'held keys'}');
+    notifyListeners();
+  }
+
+  /// Applies a keyboard layout by id; unknown ids fall back to US.
+  void setKeyboardLayout(String id) {
+    keyboardLayout = layoutById(id);
+    notifyListeners();
   }
 
   /// Reads `/api/msd` and stores the result.

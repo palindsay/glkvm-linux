@@ -199,4 +199,40 @@ void main() {
     expect(request.query['image'], 'tools.iso');
     expect(request.bytes, [0, 1, 2, 255]);
   });
+
+  test('snapshotText asks for OCR and returns the recognized text', () async {
+    final client = KvmdClient(server.baseUri);
+    await client.login('admin', 'secret');
+    final text = await client.snapshotText(langs: 'eng', left: 10, top: 20);
+    expect(text, 'BIOS Setup Utility');
+    final request = server.requests.last;
+    expect(request.query['ocr'], '1');
+    expect(request.query['ocr_langs'], 'eng');
+    expect(request.query['ocr_left'], '10');
+  });
+
+  test('readMsdImage downloads the stored image bytes', () async {
+    final client = KvmdClient(server.baseUri);
+    await client.login('admin', 'secret');
+    expect(await client.readMsdImage('debian.iso'), [1, 2, 3, 4]);
+    expect(server.requests.last.query['image'], 'debian.iso');
+  });
+
+  test('uploadMsdImageStream reports progress', () async {
+    final client = KvmdClient(server.baseUri);
+    await client.login('admin', 'secret');
+    final progress = <int>[];
+    await client.uploadMsdImageStream(
+      'tools.iso',
+      Stream.fromIterable([
+        [1, 2, 3],
+        [4, 5],
+      ]),
+      contentLength: 5,
+      onProgress: (sent, total) => progress.add(sent),
+    );
+    expect(progress, [3, 5]);
+    expect(server.requests.last.bytes, [1, 2, 3, 4, 5]);
+    expect(server.requests.last.query['image'], 'tools.iso');
+  });
 }
