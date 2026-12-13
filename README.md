@@ -20,7 +20,10 @@ frames; the toolbar, menus and status bar are the real UI).
 | **Session view** | **Session tools menu** |
 | ![session view](docs/session.png) | ![session tools](docs/session-tools.png) |
 
-![cloud sign-in](docs/cloud-screen.png)
+| | |
+|---|---|
+| **GL account sign-in** | **Cloud error handling** |
+| ![cloud sign-in](docs/cloud-screen.png) | ![cloud login error](docs/cloud-login-error.png) |
 
 **New here?** `docs/QUICKSTART.md` has the two-minute version for users and
 developers.
