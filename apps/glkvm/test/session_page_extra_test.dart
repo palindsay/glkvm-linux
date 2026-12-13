@@ -93,15 +93,24 @@ void main() {
     testWidgets('the screenshot button writes a file and logs it', (
       tester,
     ) async {
-      await pumpSession(tester);
+      final controller = await pumpSession(tester);
+      final captured = <String>[];
+      controller.onLog = captured.add;
       await tester.tap(find.byTooltip('Logs'));
       await tester.pump();
       await tester.runAsync(() async {
         await tester.tap(find.byTooltip('Screenshot'));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        // Disk writes on CI can take longer than a frame; poll instead of
+        // sleeping a fixed amount.
+        for (var i = 0; i < 40; i++) {
+          if (captured.any((line) => line.contains('Screenshot saved'))) {
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
       });
       await tester.pump();
-      expect(find.textContaining('Screenshot saved'), findsWidgets);
+      expect(captured.any((line) => line.contains('Screenshot saved')), isTrue);
     });
 
     testWidgets('the error phase offers reconnect and back', (tester) async {
