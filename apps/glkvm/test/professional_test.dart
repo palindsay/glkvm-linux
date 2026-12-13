@@ -3,9 +3,11 @@
 
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glkvm/src/session/session_controller.dart';
 import 'package:glkvm/src/session_page.dart';
+import 'package:glkvm/src/recording_dialogs.dart';
 import 'package:glkvm/src/settings.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -246,6 +248,12 @@ void main() {
       expect(file.existsSync(), isTrue);
       await tester.tap(find.byKey(const Key('import-macros-button')));
       await tester.pump(const Duration(milliseconds: 200));
+      await tester.enterText(
+        find.byKey(const Key('macro-import-path')),
+        file.path,
+      );
+      await tester.tap(find.byKey(const Key('macro-import-confirm')));
+      await tester.pump(const Duration(milliseconds: 400));
       expect(ConnectionSettings.load(dir: tempDir).macros, isNotEmpty);
     });
 
@@ -260,6 +268,55 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await openTools(tester);
       expect(find.text('Scaling: fill'), findsOneWidget);
+    });
+
+    testWidgets('Ctrl+Alt+Shift+R releases keys globally', (tester) async {
+      final controller = await pumpSession(tester);
+      controller.sendKey('ControlLeft', state: true);
+      (controller.events as FakeEvents).sent.clear();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyR);
+      await tester.pump();
+      final sent = (controller.events as FakeEvents).sent;
+      expect(sent, isNotEmpty);
+      expect(
+        sent.map((e) => (e['event'] as Map)['key']),
+        contains('ControlLeft'),
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    });
+
+    testWidgets('recordings can be played back', (tester) async {
+      final root = Directory.systemTemp.createTempSync('glkvm-rec-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final dir = Directory('${root.path}/20260101-120000')..createSync();
+      const png = [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82,
+      ];
+      for (final name in ['frame-0001.jpg', 'frame-0002.jpg']) {
+        File('${dir.path}/$name').writeAsBytesSync(png);
+      }
+      await tester.pumpWidget(
+        MaterialApp(home: RecordingPlaybackDialog(root: root)),
+      );
+      await tester.pump();
+      expect(find.text('1 / 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('recording-play')));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('2 / 2'), findsOneWidget);
     });
 
     testWidgets('panic releases held keys', (tester) async {

@@ -79,7 +79,13 @@ The dependency direction is one-way: `apps/glkvm` depends on `kvm_core`;
 11. **Diagnostics and capture**: `snapshotText` runs device-side OCR with
     language and crop parameters; `StreamMetrics` feeds both the status bar and
     an optional overlay; screenshots and frame recording write to the local
-    filesystem.
+    filesystem, and recordings are replayed from the same directory.
+12. **Appearance**: `appThemeMode` is a process-wide notifier seeded from
+    `ConnectionSettings`; `GlkvmApp` supplies light and dark schemes and follows
+    the stored preference, so the appearance dialog repaints every surface.
+13. **Cancellation**: virtual-media uploads take an `isCancelled` callback; the
+    kernel aborts the HTTP request and raises `MsdUploadCancelled`, which the
+    dialog reports as an expected outcome rather than an error.
 
 `SessionController` owns this state machine and exposes a `SessionPhase` plus a
 log stream. It never touches widgets; the session page subscribes to it.

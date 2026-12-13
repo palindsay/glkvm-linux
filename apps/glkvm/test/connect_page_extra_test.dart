@@ -152,4 +152,36 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(ConnectionSettings.load(dir: dir).recentHosts, ['10.0.0.5']);
   });
+
+  testWidgets('first run hints at discovery and appearance is persisted', (
+    tester,
+  ) async {
+    final tempDir = Directory.systemTemp.createTempSync('glkvm-theme-');
+    addTearDown(() {
+      appThemeMode.value = ThemeMode.dark;
+      tempDir.deleteSync(recursive: true);
+    });
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConnectPage(
+          initialHost: '',
+          initialUser: '',
+          settingsDir: tempDir,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('onboarding-hint')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('appearance-button')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('theme-light')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(appThemeMode.value, ThemeMode.light);
+    expect(ConnectionSettings.load(dir: tempDir).themeMode, 'light');
+    await tester.tap(find.byKey(const Key('appearance-close')));
+    await tester.pump(const Duration(milliseconds: 300));
+  });
 }

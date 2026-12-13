@@ -25,10 +25,13 @@ them).
 2. Unpack and install per user (no root):
 
    ```bash
-   tar xzf glkvm-1.4.0-linux-x86_64.tar.gz
-   cd glkvm-1.4.0-linux-x86_64
+   tar xzf glkvm-1.5.0-linux-x86_64.tar.gz
+   cd glkvm-1.5.0-linux-x86_64
    ./install.sh
    ```
+
+   Debian/Ubuntu users can install the `.deb` instead:
+   `sudo apt install ./glkvm-1.5.0-linux-x86_64.deb`.
 
 3. Start it: `glkvm` (or the desktop entry "GLKVM").
 
@@ -66,11 +69,17 @@ Then:
   tab with its x.
 - **Scaling and HUD**: the wrench menu switches fit/fill/1:1 and toggles the
   fps/bitrate/RTT overlay.
-- **Virtual media**: browse local files, upload with progress, download stored
-  images, or attach a remote URL.
+- **Virtual media**: browse local files, upload with progress (cancel works
+  mid-transfer), download stored images, or attach a remote URL.
+- **Appearance**: the brightness button on the connect screen switches dark,
+  light and follow-system themes.
+- **Play recordings**: the wrench menu replays recorded frame sets with a
+  scrubber.
+- **Panic from anywhere**: Ctrl+Alt+Shift+R releases every held key even when
+  the remote canvas does not have focus.
 
-Nothing is stored except the host and user name, in
-`~/.config/glkvm-linux/settings.json`.
+Settings, macros, keyboard preferences, recent hosts and the theme live in
+`~/.config/glkvm-linux/settings.json`; the password is never stored.
 
 ## Developers: build from source
 

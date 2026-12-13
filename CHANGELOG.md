@@ -3,6 +3,26 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog, and the project adheres to Semantic Versioning.
 
+## [1.5.0] - 2026-12-12
+
+### Added
+
+- Light, dark and follow-system appearance, selectable from the connect screen
+  and persisted; every surface is themed.
+- Recording playback: browse recorded frame sets, scrub and play them back.
+- First-run onboarding hint that points at Scan network.
+- Global panic hotkey: Ctrl+Alt+Shift+R releases every held key even when the
+  remote input surface does not have focus.
+- Virtual-media uploads can be cancelled mid-transfer (`/api/msd/write` is
+  aborted); the kernel raises `MsdUploadCancelled`.
+- Macro import prompts for a JSON path instead of assuming one fixed file.
+- `.deb` package alongside the relocatable tarball (`tool/package.sh`).
+- CI: `actions/checkout` bumped to v5.
+
+### Changed
+
+- Kernel 0.7.0; app 1.5.0.
+
 ## [1.4.0] - 2026-12-12
 
 ### Added

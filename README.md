@@ -82,10 +82,13 @@ developers.
 - **Panic key**: release every held key at once so a modifier cannot stick.
 - **Audio and mouse modes**: mute/unmute the remote machine's audio and switch
   the HID gadget between absolute and relative mouse output for games.
+- **Appearance**: light, dark or follow-system themes, chosen on the connect
+  screen and persisted; the session, dialogs and tab strip all follow it.
 - **Video and performance**: GPU external-texture rendering through Impeller,
   pointer coalescing at 125 Hz, live `getStats()` metrics (fps, bitrate, RTT,
   decode time, loss) in the status bar or a toggleable on-screen overlay, and
-  frame-timing diagnostics in the log.
+  frame-timing diagnostics in the log, and recordings can be replayed with a
+  scrubber from the tools menu.
 - **Operations**: screenshot capture to `~/Pictures`, reconnect with the same
   credentials, immersive mode with a visible exit, headless autoconnect via
   `GLKVM_AUTOCONNECT`.
@@ -109,8 +112,8 @@ Download or build `dist/glkvm-<version>-linux-x86_64.tar.gz`:
 
 ```bash
 ./tool/package.sh
-tar xzf dist/glkvm-1.4.0-linux-x86_64.tar.gz
-cd glkvm-1.4.0-linux-x86_64 && ./install.sh   # per-user install, no root
+tar xzf dist/glkvm-1.5.0-linux-x86_64.tar.gz
+cd glkvm-1.5.0-linux-x86_64 && ./install.sh   # per-user install, no root
 glkvm
 ```
 
@@ -217,6 +220,7 @@ and has not been verified against real hardware.
   design. OCR depends on the device's OCR engine and its installed languages.
 - Session tabs each hold a full controller and stream; there is no limit beyond
   memory and device capacity.
+- Playback is a timed slideshow of the recorded JPEG frames, not a video file.
 - Linux desktop only; the kernel itself is platform-neutral.
 
 ## Contributing

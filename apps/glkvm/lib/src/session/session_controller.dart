@@ -406,6 +406,7 @@ class SessionController extends ChangeNotifier {
   Future<void> uploadMsdImage(
     String localPath, {
     void Function(int sent, int? total)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     final file = File(localPath);
     final name = file.uri.pathSegments.last;
@@ -416,6 +417,7 @@ class SessionController extends ChangeNotifier {
       file.openRead().map((chunk) => chunk),
       contentLength: size,
       onProgress: onProgress,
+      isCancelled: isCancelled,
     );
     onLog('Uploaded $name ($size bytes)');
     await refreshMsd();

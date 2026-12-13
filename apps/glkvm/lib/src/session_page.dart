@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:kvm_core/kvm_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ import 'connect_page.dart';
 import 'device_dialogs.dart';
 import 'input_surface.dart';
 import 'keyboard_dialogs.dart';
+import 'recording_dialogs.dart';
 import 'settings.dart';
 import 'session/session_controller.dart';
 
@@ -109,6 +111,7 @@ class _SessionPageState extends State<SessionPage> {
     _controller.setKeyboardLayout(_settings.keyboardLayout);
     _showHud = _settings.showHud;
     if (_showHud) _startHud();
+    HardwareKeyboard.instance.addHandler(_onGlobalKey);
     SchedulerBinding.instance.addTimingsCallback(_onFrameTimings);
     _frameReportTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -139,6 +142,29 @@ class _SessionPageState extends State<SessionPage> {
     _addLog(line);
     debugPrint(line);
     _frameTimes.clear();
+  }
+
+  /// Ctrl+Alt+Shift+R releases every held key even when the remote input
+  /// surface does not have focus, so a stuck modifier can always be cleared.
+  bool _onGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed &&
+        keyboard.isAltPressed &&
+        keyboard.isShiftPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyR) {
+      _controller.releaseAllKeys();
+      _addLog('Released all keys (Ctrl+Alt+Shift+R)');
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _openPlayback() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const RecordingPlaybackDialog(),
+    );
   }
 
   bool _errorNotified = false;
@@ -184,6 +210,7 @@ class _SessionPageState extends State<SessionPage> {
     _jigglerTimer?.cancel();
     _recordTimer?.cancel();
     _hudTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onGlobalKey);
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
@@ -398,6 +425,8 @@ class _SessionPageState extends State<SessionPage> {
             _openKeyboardOptions();
           case 'record':
             _toggleRecording();
+          case 'playback':
+            _openPlayback();
           case 'info':
             _openInfo();
         }
@@ -499,6 +528,14 @@ class _SessionPageState extends State<SessionPage> {
             dense: true,
             leading: Icon(Icons.back_hand),
             title: Text('Release all keys'),
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'playback',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.video_library_outlined),
+            title: Text('Play recordings'),
           ),
         ),
         const PopupMenuItem(
@@ -662,8 +699,37 @@ class _SessionPageState extends State<SessionPage> {
 
   /// Reads a macro export and returns the valid entries, or null on failure.
   Future<List<SavedMacro>?> _importMacros() async {
+    final pathController = TextEditingController(text: _macroFile);
+    final path = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Import macros'),
+        content: TextField(
+          key: const Key('macro-import-path'),
+          controller: pathController,
+          decoration: const InputDecoration(
+            labelText: 'JSON file',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('macro-import-confirm'),
+            onPressed: () =>
+                Navigator.of(context).pop(pathController.text.trim()),
+            child: const Text('Import'),
+          ),
+        ],
+      ),
+    );
+    pathController.dispose();
+    if (path == null || path.isEmpty) return null;
     try {
-      final raw = await File(_macroFile).readAsString();
+      final raw = await File(path).readAsString();
       final json = jsonDecode(raw);
       if (json is! List) throw const FormatException('expected a list');
       final macros = <SavedMacro>[];
@@ -672,7 +738,7 @@ class _SessionPageState extends State<SessionPage> {
         if (macro != null) macros.add(macro);
       }
       if (macros.isEmpty) throw const FormatException('no valid macros');
-      _controller.onLog('Imported ${macros.length} macros from $_macroFile');
+      _controller.onLog('Imported ${macros.length} macros from $path');
       return macros;
     } catch (error) {
       _controller.onLog('Macro import failed: $error');
@@ -1160,6 +1226,7 @@ class _MsdDialogState extends State<_MsdDialog> {
   final _uploadPath = TextEditingController();
   final _remoteUrl = TextEditingController();
   bool _uploading = false;
+  bool _uploadCancelRequested = false;
   double? _uploadProgress;
   String? _uploadError;
   String? _downloading;
@@ -1177,12 +1244,14 @@ class _MsdDialogState extends State<_MsdDialog> {
     if (path.isEmpty) return;
     setState(() {
       _uploading = true;
+      _uploadCancelRequested = false;
       _uploadProgress = 0;
       _uploadError = null;
     });
     try {
       await widget.controller.uploadMsdImage(
         path,
+        isCancelled: () => _uploadCancelRequested,
         onProgress: (sent, total) {
           if (!mounted) return;
           setState(() {
@@ -1195,11 +1264,19 @@ class _MsdDialogState extends State<_MsdDialog> {
       await _load();
       if (mounted) setState(() => _uploadPath.clear());
     } catch (error) {
-      if (mounted) setState(() => _uploadError = '$error');
+      if (mounted) {
+        setState(() {
+          _uploadError = error is MsdUploadCancelled ? null : '$error';
+        });
+      }
+      if (error is MsdUploadCancelled) {
+        widget.controller.onLog('Upload of ${path.split('/').last} cancelled');
+      }
     } finally {
       if (mounted) {
         setState(() {
           _uploading = false;
+          _uploadCancelRequested = false;
           _uploadProgress = null;
         });
       }
@@ -1415,6 +1492,18 @@ class _MsdDialogState extends State<_MsdDialog> {
                           icon: const Icon(Icons.upload_file, size: 18),
                           label: const Text('Upload'),
                         ),
+                        if (_uploading) ...[
+                          const SizedBox(width: 8),
+                          TextButton(
+                            key: const Key('msd-upload-cancel'),
+                            onPressed: _uploadCancelRequested
+                                ? null
+                                : () => setState(
+                                    () => _uploadCancelRequested = true,
+                                  ),
+                            child: const Text('Cancel'),
+                          ),
+                        ],
                       ],
                     ),
                     if (_uploadProgress != null)

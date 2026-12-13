@@ -313,4 +313,31 @@ void main() {
     expect(controller.phase, SessionPhase.error);
     expect(controller.errorMessage, contains('Failed to answer offer'));
   });
+
+  test('a signaling loss while streaming triggers a reconnect', () async {
+    final controller = SessionController(
+      client: FakeClient(),
+      events: FakeEvents(),
+      janus: FakeJanus(),
+      peer: FakePeer(),
+    );
+    addTearDown(controller.dispose);
+    controller.typingInterval = Duration.zero;
+    controller.reconnectBaseDelay = const Duration(milliseconds: 10);
+    await controller.connect('admin', 'secret');
+    expect(controller.phase, SessionPhase.streaming);
+    final loginsBefore = (controller.client as FakeClient).calls
+        .where((c) => c.startsWith('login'))
+        .length;
+    (controller.janus as FakeJanus).controller.addError(
+      const SocketException('mid-stream loss'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    final loginsAfter = (controller.client as FakeClient).calls
+        .where((c) => c.startsWith('login'))
+        .length;
+    expect(loginsAfter, greaterThan(loginsBefore));
+    expect(controller.reconnectAttempt, 1);
+    expect(controller.phase, SessionPhase.streaming);
+  });
 }

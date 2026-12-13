@@ -19,6 +19,14 @@ cd glkvm-<version>-linux-x86_64
 glkvm
 ```
 
+On Debian/Ubuntu the same release also ships a package that installs under
+`/opt/glkvm` with a desktop entry and `/usr/bin/glkvm`:
+
+```bash
+sudo apt install ./glkvm-<version>-linux-x86_64.deb
+
+```
+
 `install.sh` honours `PREFIX` if you prefer another location. The desktop entry
 and icon are installed alongside the binary so GLKVM shows up in the application
 menu.
@@ -39,8 +47,11 @@ device, and each tab keeps its own controller. The wrench menu holds send-keys
 chords, macros (with JSON export/import), the type-text panel and target
 keyboard layout, the mouse jiggler, OCR, device settings, frame recording,
 stream scaling and the fps/bitrate/RTT overlay, and a panic action that releases
-every held key. Virtual media supports browsing local files, upload progress,
-downloads and remote URLs.
+every held key. Ctrl+Alt+Shift+R releases all held keys globally. Virtual media
+supports browsing local files, upload progress with cancel, downloads and
+remote URLs, and recorded frames can be replayed from the tools menu. The
+appearance button on the connect screen switches between dark, light and
+follow-system themes.
 
 ## Finding a device
 

@@ -45,14 +45,27 @@ class FakeKvmdServer {
     return fake;
   }
 
-  Future<void> close() => _server.close(force: true);
+  Future<void> close() async {
+    try {
+      await _server.close(force: true);
+    } on HttpException {
+      // Pending aborted requests can surface here; they are already handled.
+    }
+  }
 
   void _listen() {
     _server.listen((request) async {
-      final bytes = await request.fold<List<int>>(
-        <int>[],
-        (all, chunk) => all..addAll(chunk),
-      );
+      final List<int> bytes;
+      try {
+        bytes = await request.fold<List<int>>(
+          <int>[],
+          (all, chunk) => all..addAll(chunk),
+        );
+      } on HttpException {
+        // A client that aborts mid-body (cancelled upload) closes the socket
+        // before contentLength bytes arrive; that is expected, not an error.
+        return;
+      }
       final body = utf8.decode(bytes, allowMalformed: true);
       requests.add(
         RecordedRequest(

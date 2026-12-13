@@ -67,6 +67,22 @@ class _ConnectPageState extends State<ConnectPage> {
     _user = TextEditingController(text: settings.user);
   }
 
+  Future<void> _openAppearance() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AppearanceDialog(
+        initial: _settings.themeMode,
+        onChanged: (mode) {
+          setState(() {
+            _settings = _settings.copyWith(themeMode: mode);
+          });
+          _settings.save(dir: widget.settingsDir);
+          applyThemePreference(mode);
+        },
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _host.dispose();
@@ -108,6 +124,7 @@ class _ConnectPageState extends State<ConnectPage> {
         .withRecentHost(_host.text.trim())
         .copyWith(host: _host.text.trim(), user: _user.text.trim());
     _settings.save(dir: widget.settingsDir);
+    applyThemePreference(_settings.themeMode);
     Uri base;
     try {
       base = _normalizeHost(_host.text);
@@ -170,6 +187,12 @@ class _ConnectPageState extends State<ConnectPage> {
                               style: theme.textTheme.titleLarge,
                             ),
                           ),
+                          IconButton(
+                            key: const Key('appearance-button'),
+                            tooltip: 'Appearance',
+                            icon: const Icon(Icons.brightness_6_outlined),
+                            onPressed: _openAppearance,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -177,6 +200,18 @@ class _ConnectPageState extends State<ConnectPage> {
                         'Connect directly to a GL.iNet KVM device on your network.',
                         style: theme.textTheme.bodySmall,
                       ),
+                      if (_settings.host.trim().isEmpty &&
+                          _settings.recentHosts.isEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Tip: Scan network finds devices on your LAN '
+                          'automatically.',
+                          key: const Key('onboarding-hint'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ],
                       if (_settings.recentHosts.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Wrap(
@@ -306,3 +341,59 @@ SessionController buildSessionController({
   required String password,
   required void Function(String) onLog,
 }) => createLiveSession(baseUri: baseUri, onLog: onLog);
+
+/// Appearance selection, persisted with the other connection settings.
+class AppearanceDialog extends StatefulWidget {
+  const AppearanceDialog({
+    super.key,
+    required this.initial,
+    required this.onChanged,
+  });
+
+  final String initial;
+  final void Function(String mode) onChanged;
+
+  @override
+  State<AppearanceDialog> createState() => _AppearanceDialogState();
+}
+
+class _AppearanceDialogState extends State<AppearanceDialog> {
+  late String _mode = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Appearance'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (value, label) in const [
+            ('dark', 'Dark'),
+            ('light', 'Light'),
+            ('system', 'Follow system'),
+          ])
+            ListTile(
+              key: Key('theme-$value'),
+              leading: Icon(
+                _mode == value
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(label),
+              onTap: () {
+                setState(() => _mode = value);
+                widget.onChanged(value);
+              },
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const Key('appearance-close'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+}

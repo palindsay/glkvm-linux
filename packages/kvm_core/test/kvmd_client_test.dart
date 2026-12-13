@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Phil Lindsay
 
+import 'dart:async';
+
 import 'package:kvm_core/kvm_core.dart';
 import 'package:test/test.dart';
 
@@ -234,5 +236,26 @@ void main() {
     expect(progress, [3, 5]);
     expect(server.requests.last.bytes, [1, 2, 3, 4, 5]);
     expect(server.requests.last.query['image'], 'tools.iso');
+  });
+
+  test('uploadMsdImageStream stops when cancelled', () async {
+    final client = KvmdClient(server.baseUri);
+    await client.login('admin', 'secret');
+    var cancelled = false;
+    final controller = StreamController<List<int>>();
+    controller.add([1, 2, 3]);
+    Future<void>.delayed(const Duration(milliseconds: 10), () {
+      cancelled = true;
+      controller.add([4, 5, 6]);
+      controller.close();
+    }).ignore();
+    await expectLater(
+      client.uploadMsdImageStream(
+        'tools.iso',
+        controller.stream,
+        isCancelled: () => cancelled,
+      ),
+      throwsA(isA<MsdUploadCancelled>()),
+    );
   });
 }

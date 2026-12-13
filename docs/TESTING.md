@@ -14,13 +14,13 @@ runs the format gate, both analyzers, kernel tests with coverage, app tests
 datachannel integration test, the release build and a headless launch
 screenshot. CI runs the same steps on every push to `main`.
 
-## Kernel coverage (95.3%, 992/1041 lines)
+## Kernel coverage (95.2%, 995/1045 lines)
 
 | file | coverage |
 |---|---|
 | `hid/hid_codec.dart` | 100% |
 | `hid/keymap.dart` | 100% |
-| `kvmd/kvmd_client.dart` | 89.7% |
+| `kvmd/kvmd_client.dart` | 89.4% |
 | `cloud/rsa.dart` | 98.7% |
 | `model/kvmd_models.dart` | 98.8% |
 | `discovery/mdns.dart` | 98.6% |
@@ -32,13 +32,13 @@ screenshot. CI runs the same steps on every push to `main`.
 | `discovery/subnet.dart` | 90.2% |
 | `hid/keyboard_actions.dart` | 100% |
 | `hid/keyboard_layouts.dart` | 100% |
-| **total** | **95.3%** |
+| **total** | **95.2%** |
 
 The remainder is `toString()` helpers, timeout branches that need a silent
 network, and four lines of `NetworkInterface.list` in `localSubnets` (the only
 dart:io call the tests cannot fake).
 
-## Kernel tests (134)
+## Kernel tests (135)
 
 Socket-level against real local servers, not mocked HTTP stacks:
 
@@ -64,7 +64,7 @@ Socket-level against real local servers, not mocked HTTP stacks:
   -> A -> TXT, missing records, duplicate services, lookup failures), merge and
   deduplication between mDNS and scan.
 
-## App tests (158, including 18 visual-regression goldens; 85.7% line coverage)
+## App tests (163, including 18 visual-regression goldens; 85.3% line coverage)
 
 - Session controller: auth, info, state channel, Janus start/watch, offer
   answer, candidates, HID routing, device state events, ATX and format changes,
@@ -80,18 +80,23 @@ Socket-level against real local servers, not mocked HTTP stacks:
   Ctrl/Cmd swap) with persistence, virtual-media upload, clipboard paste,
   frame recording, keyboard layouts (AZERTY/QWERTZ/ЙЦУКЕН mapping), OCR with
   clipboard copy, device settings, virtual-media URL attach/download, macro
-  edit/export/import, HUD and scaling toggles, panic key release, and session
-  tabs (add, switch, close).
+  edit/export/import with a path prompt, HUD and scaling toggles, panic key
+  release (menu and Ctrl+Alt+Shift+R globally), recording playback with a
+  scrubber, cancelled virtual-media uploads, mid-stream signaling loss and
+  reconnect, and session tabs (add, switch, close).
 - Input surface: pointer down/up/scroll, key press/release, release on focus
   loss, non-interactive mode.
 - Connect page: validation, host normalization, 2FA field formatting and
   password combination, persisted host/user (never the password), scan
-  prefill, cloud navigation, recent-host chips and remember-on-connect.
+  prefill, cloud navigation, recent-host chips and remember-on-connect,
+  first-run discovery hint and the appearance dialog (light/dark/system with
+  persistence).
 - Cloud page: login, device list, relay lookup, device password dialog,
   two-factor prompt (submit and cancel), offline and malformed devices.
 - Discovery page: list rendering, selection, empty and error states, refresh,
   progress display.
-- Settings and autoconnect: round-trip persistence, corrupt file fallback,
+- Settings and autoconnect: round-trip persistence (including theme mode),
+  corrupt file fallback,
   `GLKVM_AUTOCONNECT` parsing, `GlkvmApp` routing.
 - Visual regression: goldens for the connect page (clean and validation error),
   discovery page (devices and empty), session page (full and collapsed toolbar),
@@ -167,3 +172,5 @@ absolute move, 1.5 us for the JSON fallback.
   the device's storage limits and remote fetch behaviour are untested live.
 - Session tabs are widget-tested with one fake engine; running several live
   streams at once has not been measured.
+- Recording playback decodes the frames the app wrote; very large recordings
+  are not load-tested.

@@ -19,6 +19,14 @@ import 'dart:io';
 import '../model/kvmd_models.dart';
 
 /// Result of a successful `/api/auth/login`.
+/// Thrown when the caller aborts a virtual-media upload.
+class MsdUploadCancelled implements Exception {
+  const MsdUploadCancelled();
+
+  @override
+  String toString() => 'Upload cancelled';
+}
+
 class KvmdAuth {
   const KvmdAuth({required this.token, this.expire});
 
@@ -190,6 +198,7 @@ class KvmdClient {
     Stream<List<int>> chunks, {
     int? contentLength,
     void Function(int sent, int? total)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     final uri = baseUri.replace(
       path: '/api/msd/write',
@@ -211,6 +220,10 @@ class KvmdClient {
     if (contentLength != null) request.contentLength = contentLength;
     var sent = 0;
     await for (final chunk in chunks) {
+      if (isCancelled?.call() ?? false) {
+        request.abort();
+        throw const MsdUploadCancelled();
+      }
       request.add(chunk);
       sent += chunk.length;
       onProgress?.call(sent, contentLength);

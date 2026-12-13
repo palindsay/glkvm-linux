@@ -50,7 +50,17 @@ void main() {
         'recentHosts',
         'keyboardLayout',
         'showHud',
+        'themeMode',
       });
+    });
+
+    test('round-trips the appearance preference and rejects unknown modes', () {
+      const ConnectionSettings(themeMode: 'light').save(dir: dir);
+      expect(ConnectionSettings.load(dir: dir).themeMode, 'light');
+      expect(ConnectionSettings.load(dir: dir).theme, ThemeMode.light);
+
+      const ConnectionSettings(themeMode: 'solar-flare').save(dir: dir);
+      expect(ConnectionSettings.load(dir: dir).themeMode, 'dark');
     });
 
     test('corrupt files fall back to defaults', () {

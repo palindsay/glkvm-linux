@@ -9,9 +9,11 @@ import 'src/connect_page.dart';
 import 'src/session/session_controller.dart';
 import 'src/session_page.dart';
 import 'src/session/webrtc_video_peer.dart';
+import 'src/settings.dart';
 
 void main() {
   configurePeerFactory(WebRtcVideoPeer.new);
+  applyThemePreference(ConnectionSettings.load().themeMode);
   runApp(GlkvmApp(target: _autoconnectTarget()));
 }
 
@@ -58,26 +60,39 @@ class GlkvmApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF4C8DFF),
-      brightness: Brightness.dark,
+    const seed = Color(0xFF4C8DFF);
+    final dark = ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: Brightness.dark,
+      ),
+      useMaterial3: true,
+      scaffoldBackgroundColor: const Color(0xFF101215),
+    );
+    final light = ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: Brightness.light,
+      ),
+      useMaterial3: true,
     );
     final target = this.target;
-    return MaterialApp(
-      title: 'GLKVM',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: scheme,
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF101215),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeMode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'GLKVM',
+        debugShowCheckedModeBanner: false,
+        theme: light,
+        darkTheme: dark,
+        themeMode: mode,
+        home: target == null
+            ? const ConnectPage()
+            : SessionPage(
+                baseUri: target.baseUri,
+                user: target.user,
+                password: target.password,
+              ),
       ),
-      home: target == null
-          ? const ConnectPage()
-          : SessionPage(
-              baseUri: target.baseUri,
-              user: target.user,
-              password: target.password,
-            ),
     );
   }
 }

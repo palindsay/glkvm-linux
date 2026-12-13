@@ -124,6 +124,7 @@ class FakeClient implements KvmdClient {
     Stream<List<int>> chunks, {
     int? contentLength,
     void Function(int sent, int? total)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     final bytes = <int>[];
     await for (final chunk in chunks) {
