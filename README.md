@@ -221,6 +221,11 @@ and has not been verified against real hardware.
 - Session tabs each hold a full controller and stream; there is no limit beyond
   memory and device capacity.
 - Playback is a timed slideshow of the recorded JPEG frames, not a video file.
+- Clipboard sync is one-way in practice: OCR copies the frame's text locally;
+  true two-way sync needs an agent on the target.
+- Virtual media uploads one image at a time; the file browser is single-select.
+- Releases ship as a tarball and a `.deb` for Linux x86_64. There is no
+  AppImage, Flatpak, AUR package or ARM64 build yet.
 - Linux desktop only; the kernel itself is platform-neutral.
 
 ## Contributing
